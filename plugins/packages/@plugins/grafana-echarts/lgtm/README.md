@@ -27,6 +27,9 @@ _Grafana ran a query_, not because a fixture said so:
 The corollary: **a quiet stack is a flat dashboard.** Open a few dashboards or
 pan the time picker to give it something to measure.
 
+A sixth container, Pyroscope, stores the [CPU profiles of the charts](#cpu-profiles-of-the-charts)
+and its own profiles. Alloy reads its logs, but Prometheus does not scrape it.
+
 This is the deliberate difference from
 [logs-drilldown](https://github.com/grafana/logs-drilldown), whose compose files
 this is otherwise modelled on. Its `generator` service — a Go program that
@@ -51,6 +54,7 @@ it. `dashboards/lgtm-stack.json` uses the plain aggregation with an empty Transf
 | Tempo      | http://localhost:3200  | `TEMPO_PORT`      |
 | Prometheus | http://localhost:9090  | `PROMETHEUS_PORT` |
 | Alloy UI   | http://localhost:12345 | `ALLOY_PORT`      |
+| Pyroscope  | http://localhost:4040  | `PYROSCOPE_PORT`  |
 
 Tempo's OTLP ingest is published too (`4317` gRPC / `4318` HTTP,
 `TEMPO_OTLP_GRPC_PORT` / `TEMPO_OTLP_HTTP_PORT`), so you can push traces from
@@ -58,7 +62,41 @@ something on the host as well.
 
 Image versions come from `GRAFANA_VERSION` (the compose files hold the default; a
 `.env` or the environment overrides it), `LOKI_VERSION`, `TEMPO_VERSION`,
-`PROMETHEUS_VERSION` and `ALLOY_VERSION`.
+`PROMETHEUS_VERSION`, `ALLOY_VERSION` and `PYROSCOPE_VERSION`.
+
+## CPU profiles of the charts
+
+`pnpm run e2e:profile` opens one provisioned panel for each chart type in Chromium, records CPU profiles
+([tests-profile/charts.spec.ts](../tests-profile/charts.spec.ts)), and pushes them to Pyroscope.
+`dashboards/e2e-profiles.json` shows them in the ECharts flame graph.
+
+1. Start the stack: `pnpm run server:lgtm`.
+2. Record: `pnpm run e2e:profile`. It takes approximately 4 minutes. For one chart, add `-g ' sankey'`.
+3. Open http://localhost:3010/d/echarts-lgtm-e2e-profiles.
+
+Each profile has three labels:
+
+- `chart`: the chart type.
+- `phase`: `load` (open the dashboard), `refresh` (10 refreshes) or `hover` (60 pointer moves).
+- `branch`: the Git branch, or the value of `PROFILE_BRANCH`.
+
+To compare two branches, build and record each one, then select both in the Branch list of the dashboard.
+
+To open the code of a function, click its frame, then click it again to pin the tooltip, and use the link. It opens the
+file on the selected branch on GitHub, so push the branch first. The line comes from the recording, so it can be wrong
+if the file changed after that.
+
+The Chart profiles workflow records the `refresh` profiles of `main` each day, and
+[the playground](https://grafana.github.io/dataviz/playground/) shows them. It sets `PROFILE_DIR`: then the command
+writes one JSON file for each chart to that directory, and does not use Pyroscope.
+
+Read the results with these limits:
+
+- The profile covers the full page: Grafana, React and Playwright also use CPU time. To see only the chart, click its
+  frame.
+- The dashboard adds all the runs in the time range together. Compare branches that have the same number of runs.
+- The numbers are different on each computer. Do not use the computer for other work during a run.
+- The stack builds the plugin with `--env keepNames`, so the functions keep their names. The other builds shorten them.
 
 ## Dashboards and datasources
 
@@ -70,7 +108,7 @@ here registers a second provider over it. TestData is still provisioned, still
 under the same uid, and still the default, so nothing in that tree changes
 behaviour in this stack.
 
-Datasource uids are `lgtm-prometheus`, `lgtm-loki` and `lgtm-tempo`, wired to
+Datasource uids are `lgtm-prometheus`, `lgtm-loki`, `lgtm-tempo` and `lgtm-pyroscope`. The first three are wired to
 each other: exemplars → Tempo, `traceID=` in a log line → Tempo, Tempo span →
 its service's logs and metrics, and the Tempo service map → Prometheus.
 
@@ -102,8 +140,8 @@ service of the stack can give: a Prometheus instant query with Format: Table and
 with Format: Time series, a Prometheus range query with the default calculation
 and with the Calculation option Max, a Loki instant metric query,
 SQL `GROUP BY` (a Grafana SQL expression on a Prometheus query), and a TraceQL
-metrics query. No panel has a transformation. The stack has no profiles, so no
-panel shows a flame graph frame.
+metrics query. No panel has a transformation. For flame graph frames, see
+`dashboards/e2e-profiles.json`.
 
 ### `dashboards/lgtm-relations/` — real frames into the relations charts
 

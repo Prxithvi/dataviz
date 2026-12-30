@@ -71,5 +71,18 @@ export default defineConfig<PluginOptions>({
       },
       dependencies: ['auth'],
     },
+    // Not a test of behavior: `pnpm run e2e:profile` records CPU profiles against `pnpm run server:lgtm`.
+    // In CI, only chart-profiles.yml runs it.
+    {
+      name: 'profile',
+      testDir: './tests-profile',
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/admin.json',
+        // A trace adds its own work to the profiles.
+        trace: 'off',
+      },
+      dependencies: ['auth'],
+    },
   ],
 });
