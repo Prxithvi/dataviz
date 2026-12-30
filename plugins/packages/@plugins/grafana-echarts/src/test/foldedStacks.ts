@@ -1,4 +1,5 @@
-import type { SourceMap } from 'node:module';
+// Converts the profiles of `pnpm run e2e:profile` (tests-profile/charts.spec.ts) to the text that Pyroscope reads.
+import type { SourceMap, SourceMapping } from 'node:module';
 import type { CDPSession } from '@playwright/test';
 
 const stopProfiler = async (cdp: CDPSession) => (await cdp.send('Profiler.stop')).profile;
@@ -7,16 +8,18 @@ type CpuProfile = Awaited<ReturnType<typeof stopProfiler>>;
 type CallFrame = CpuProfile['nodes'][number]['callFrame'];
 type LoadMap = (url: string) => Promise<SourceMap | undefined>;
 
+/** The result of `findEntry`: empty if there is no entry. The types of Node do not have the `name`. */
+type MapEntry = Partial<SourceMapping> & { name?: string };
+
 /**
  * `render echarts/lib/chart/line/LineView.js:480`: the original name and position if the script has a source map.
  * A compiler helper such as `_object_spread` has no entry in the source map, so it gets the file and line of the code
  * before it.
  */
 async function frameName({ functionName, url, lineNumber, columnNumber }: CallFrame, loadMap: LoadMap) {
-  const entry = url ? (await loadMap(url))?.findEntry(lineNumber, columnNumber) : undefined;
-  const original = entry && 'originalSource' in entry ? entry : undefined;
-  const name = original?.name || functionName || '(anonymous)';
-  const source = original?.originalSource ?? url;
+  const original: MapEntry = (url && (await loadMap(url))?.findEntry(lineNumber, columnNumber)) || {};
+  const name = original.name || functionName || '(anonymous)';
+  const source = original.originalSource ?? url;
   if (!source) {
     return name;
   }
@@ -26,7 +29,7 @@ async function frameName({ functionName, url, lineNumber, columnNumber }: CallFr
     .replace(/^.*\/node_modules\//, '')
     .replace(/^(webpack:\/\/[^/]*\/|https?:\/\/[^/]*\/)(\.\/)?/, '');
   // React calls itself for each component level. One frame for all of them keeps the chart code near the top.
-  return file.startsWith('react-dom/') ? 'react-dom' : `${name} ${file}:${(original?.originalLine ?? lineNumber) + 1}`;
+  return file.startsWith('react-dom/') ? 'react-dom' : `${name} ${file}:${(original.originalLine ?? lineNumber) + 1}`;
 }
 
 /** The shape of https://chromedevtools.github.io/devtools-protocol/tot/HeapProfiler/#type-SamplingHeapProfileNode */

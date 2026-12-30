@@ -90,7 +90,8 @@ Each profile has four labels:
 - `chart`: the chart type.
 - `phase`: `load` (open the dashboard), `refresh` (10 refreshes) or `hover` (60 pointer moves).
 - `branch`: the Git branch, or the value of `PROFILE_BRANCH`.
-- `run`: the start time and the commit, or the value of `PROFILE_RUN`.
+- `run`: the start time and the commit (or the value of `PROFILE_RUN`), and the last part of the branch. The bars add
+  the profiles that have the same `run`, and they leave out a profile that has none.
 
 To compare two branches, build and record each one, then select both in the Branch list of the dashboard.
 

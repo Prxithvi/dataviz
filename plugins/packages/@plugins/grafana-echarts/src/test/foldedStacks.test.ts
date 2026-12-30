@@ -1,5 +1,4 @@
 import { SourceMap } from 'node:module';
-import { expect, test } from '@grafana/plugin-e2e';
 import { cpuStacks, foldedStacks } from './foldedStacks';
 
 const frame = (functionName: string, url = '', columnNumber = 0) => ({

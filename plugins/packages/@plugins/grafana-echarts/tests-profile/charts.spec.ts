@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { SourceMap } from 'node:module';
 import { expect, test } from '@grafana/plugin-e2e';
 import type { CDPSession } from '@playwright/test';
-import { cpuStacks, foldedStacks } from './foldedStacks';
+import { cpuStacks, foldedStacks } from '../src/test/foldedStacks';
 
 // Records a CPU profile and a memory profile of each chart type and pushes them to the Pyroscope of the LGTM stack.
 // See lgtm/README.md.
@@ -10,8 +10,9 @@ import { cpuStacks, foldedStacks } from './foldedStacks';
 const PYROSCOPE_URL = process.env.PYROSCOPE_URL || `http://127.0.0.1:${process.env.PYROSCOPE_PORT || 4040}`;
 const BRANCH =
   process.env.PROFILE_BRANCH || execFileSync('git', ['branch', '--show-current']).toString().trim() || 'detached';
-// The start time and the commit of the run. `pnpm run e2e:profile` sets it, because each Playwright worker loads this file again.
-const RUN = process.env.PROFILE_RUN || 'unknown';
+// The start time, the commit and the last part of the branch: the name of the run in the dashboard. The script
+// `e2e:profile` sets the time, because each Playwright worker loads this file again.
+const RUN = `${process.env.PROFILE_RUN || 'unknown'} ${BRANCH.split('/').at(-1)}`;
 const REFRESHES = 10;
 const HOVER_STEPS = 60;
 

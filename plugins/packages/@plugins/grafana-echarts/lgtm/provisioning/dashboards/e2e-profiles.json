@@ -85,7 +85,7 @@
       "id": 1,
       "type": "grafana-echartscartesian-panel",
       "title": "CPU time by chart, $phase",
-      "description": "The CPU time of the phase. One bar for each run. The values are correct for a time range of less than 45 hours, because the query needs a step of 15 seconds.",
+      "description": "The CPU time of the phase. One bar for each run. The name of a run is its start time, its commit and the last part of its branch. The tooltip lists all the runs of a chart. The values are correct for a time range of less than 45 hours, because the query needs a step of 15 seconds.",
       "datasource": {
         "type": "grafana-pyroscope-datasource",
         "uid": "lgtm-pyroscope"
@@ -106,10 +106,10 @@
       },
       "options": {
         "seriesType": "bar",
-        "tooltip": {
-          "mode": "single"
-        },
         "orientation": "horizontal",
+        "tooltip": {
+          "mode": "multi"
+        },
         "legend": {
           "showLegend": true,
           "displayMode": "list",
@@ -126,7 +126,7 @@
           },
           "queryType": "metrics",
           "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
-          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\"}",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",run!=\"\"}",
           "groupBy": ["chart", "run"]
         }
       ],
@@ -197,7 +197,7 @@
       "id": 2,
       "type": "grafana-echartscartesian-panel",
       "title": "Memory allocated by chart, $phase",
-      "description": "All the memory that the phase allocates, also for the objects that the garbage collector removes. A high value gives the garbage collector more work. One bar for each run. The values are correct for a time range of less than 45 hours, because the query needs a step of 15 seconds.",
+      "description": "All the memory that the phase allocates, also for the objects that the garbage collector removes. A high value gives the garbage collector more work. One bar for each run. The name of a run is its start time, its commit and the last part of its branch. The tooltip lists all the runs of a chart. The values are correct for a time range of less than 45 hours, because the query needs a step of 15 seconds.",
       "datasource": {
         "type": "grafana-pyroscope-datasource",
         "uid": "lgtm-pyroscope"
@@ -218,10 +218,10 @@
       },
       "options": {
         "seriesType": "bar",
-        "tooltip": {
-          "mode": "single"
-        },
         "orientation": "horizontal",
+        "tooltip": {
+          "mode": "multi"
+        },
         "legend": {
           "showLegend": true,
           "displayMode": "list",
@@ -238,7 +238,7 @@
           },
           "queryType": "metrics",
           "profileTypeId": "memory:alloc_space:bytes::",
-          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\"}",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",run!=\"\"}",
           "groupBy": ["chart", "run"]
         }
       ],
@@ -309,7 +309,7 @@
       "id": 3,
       "type": "grafana-echartscartesian-panel",
       "title": "Memory in use by chart, $phase",
-      "description": "The memory that the phase allocates and that the page still holds after a garbage collection. One bar for each run. The values are correct for a time range of less than 45 hours, because the query needs a step of 15 seconds.",
+      "description": "The memory that the phase allocates and that the page still holds after a garbage collection. One bar for each run. The name of a run is its start time, its commit and the last part of its branch. The tooltip lists all the runs of a chart. The values are correct for a time range of less than 45 hours, because the query needs a step of 15 seconds.",
       "datasource": {
         "type": "grafana-pyroscope-datasource",
         "uid": "lgtm-pyroscope"
@@ -330,10 +330,10 @@
       },
       "options": {
         "seriesType": "bar",
-        "tooltip": {
-          "mode": "single"
-        },
         "orientation": "horizontal",
+        "tooltip": {
+          "mode": "multi"
+        },
         "legend": {
           "showLegend": true,
           "displayMode": "list",
@@ -350,7 +350,7 @@
           },
           "queryType": "metrics",
           "profileTypeId": "memory:inuse_space:bytes::",
-          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\"}",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",run!=\"\"}",
           "groupBy": ["chart", "run"]
         }
       ],
@@ -445,6 +445,7 @@
         "tooltip": {
           "mode": "single"
         },
+        "xTickLabelMaxLength": 16,
         "legend": {
           "showLegend": false,
           "displayMode": "list",
@@ -461,7 +462,7 @@
           },
           "queryType": "metrics",
           "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
-          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",chart=\"$chart\"}",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",run!=\"\",chart=\"$chart\"}",
           "groupBy": ["chart", "run"]
         }
       ],
@@ -544,6 +545,7 @@
         "tooltip": {
           "mode": "single"
         },
+        "xTickLabelMaxLength": 16,
         "legend": {
           "showLegend": false,
           "displayMode": "list",
@@ -560,7 +562,7 @@
           },
           "queryType": "metrics",
           "profileTypeId": "memory:alloc_space:bytes::",
-          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",chart=\"$chart\"}",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",run!=\"\",chart=\"$chart\"}",
           "groupBy": ["chart", "run"]
         }
       ],
@@ -643,6 +645,7 @@
         "tooltip": {
           "mode": "single"
         },
+        "xTickLabelMaxLength": 16,
         "legend": {
           "showLegend": false,
           "displayMode": "list",
@@ -659,7 +662,7 @@
           },
           "queryType": "metrics",
           "profileTypeId": "memory:inuse_space:bytes::",
-          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",chart=\"$chart\"}",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\",run!=\"\",chart=\"$chart\"}",
           "groupBy": ["chart", "run"]
         }
       ],
