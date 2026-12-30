@@ -30,7 +30,7 @@ export function numericRows(data: Snapshot) {
   return rows;
 }
 
-/** A link for each function. The renderer removes the data links of a panel, so the flame graph cannot have them. */
+/** A link for each function that has a source. The renderer removes the data links of a panel, so the flame graph cannot have them. */
 function functionFrame(recording: Recording, theme: GrafanaTheme2) {
   const functions = pluginFunctions(recording);
   const title = 'Open the source on GitHub';
@@ -58,9 +58,10 @@ function functionFrame(recording: Recording, theme: GrafanaTheme2) {
     theme,
   });
   const [field] = data.fields;
-  field.getLinks = ({ valueRowIndex }) => [
-    { title, href: functions[valueRowIndex!].href, target: '_blank', origin: field },
-  ];
+  field.getLinks = ({ valueRowIndex }) => {
+    const { href } = functions[valueRowIndex!];
+    return href ? [{ title, href, target: '_blank', origin: field }] : [];
+  };
   return data;
 }
 

@@ -13,8 +13,8 @@ The artifact replaces the entire repository Pages site. Include any future sites
 
 ## Chart profiles
 
-The **Chart profiles** scenarios show where each ECharts chart uses CPU time in Grafana. The table below the flame graph links each function of the plugin to its source at the recorded commit. The profiles come from CI runners with different speeds, so do not use them to compare the speed of two commits.
+The **Chart profiles** scenarios show where each ECharts chart uses CPU time in Grafana. The table below the flame graph links each function of the plugin to its source at the recorded commit. A function that the compiler adds, such as `_object_spread`, has no link. The profiles come from CI runners with different speeds, so do not use them to compare the speed of two commits.
 
-The Chart profiles workflow records the charts each day and uploads the `chart-profiles` artifact. Then it runs the Renderer playground workflow, which adds the latest artifact from main to the site. Without an artifact, the playground has no profiles.
+The Chart profiles workflow records the charts each day and uploads the `chart-profiles` artifact. Then it runs the Renderer playground workflow, which adds the latest artifact from main to the site. Without an artifact, the playground has no profiles. If the download fails, the deployment stops and the site keeps the profiles that it has.
 
 To see your own profiles, [record them](../../@plugins/grafana-echarts/lgtm/README.md#cpu-and-memory-profiles-of-the-charts) with `PROFILE_DIR=../../@tooling/renderer-playground/profiles`, then run `pnpm playground`. Git ignores this directory.

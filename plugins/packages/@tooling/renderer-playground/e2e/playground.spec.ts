@@ -165,10 +165,34 @@ test('a chart profile loads when it is opened and links its functions to the rec
     `${source}/modules/relations/module.tsx#L12`
   );
   await expect(page.getByRole('link', { name: 'setOption' })).toHaveCount(0);
+  // A compiler helper has its time and the time of its callback, but no source.
+  await expect(page.getByRole('row').filter({ hasText: 'hierarchy_object_spread_props' })).toContainText('50 µs');
+  await expect(page.locator('a[href*="b.ts"]')).toHaveCount(0);
 
   await page.reload();
   await ready(page);
   await expect(page.getByRole('link', { name: 'draw lib/echarts/a.ts:3' })).toBeVisible();
+});
+
+test('a slow chart profile does not replace a later selection', async ({ page }) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/profiles/sankey.json', async (route) => {
+    await released;
+    await route.continue();
+  });
+  const response = page.waitForResponse('**/profiles/sankey.json');
+  await select(page, 'sankey');
+  await select(page, 'Latency spike');
+  await expect(page).toHaveURL((url) => url.searchParams.get('scenario') === 'line-latency-spike');
+  release();
+  await (await response).finished();
+  // Two frames, so that the page can use the response.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole('combobox', { name: 'Scenario' })).toHaveValue('Latency spike');
+  await expect(page).toHaveURL((url) => url.searchParams.get('scenario') === 'line-latency-spike');
 });
 
 test('reset discards pasted data after reopening a shared link', async ({ page }) => {
