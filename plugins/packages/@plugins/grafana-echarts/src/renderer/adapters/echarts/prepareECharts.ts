@@ -131,7 +131,6 @@ export function prepareECharts(
     notices.push(...geoNotices(spec.panel.options));
   }
   return {
-    variant: JSON.stringify([seriesType, options.pieType, options.heatmapLayout, options.streamChartType]),
     options,
     fieldConfig,
     series: cut.series,

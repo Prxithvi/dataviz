@@ -59,8 +59,6 @@ export interface PrepareInput {
 
 /** What `Adapter.prepare` replaces. A property that is not set does not change. */
 export interface PrepareOutput extends Partial<Pick<PanelProps, 'fieldConfig' | 'onFieldConfigChange'>> {
-  /** Draws with the same variant share initialization within this adapter. */
-  variant?: string;
   options?: object;
   series?: DataFrame[];
   /** The notices of the adapter. They show after the notices of the Renderer, and before the notices of the viz spec. */
@@ -68,6 +66,8 @@ export interface PrepareOutput extends Partial<Pick<PanelProps, 'fieldConfig' | 
 }
 
 export interface Adapter {
+  /** Only for warm-up measurement. Draws with the same key share initialization within this adapter. */
+  warmupVariant?: (props: Pick<PanelProps<object>, 'options' | 'data'>) => string;
   /**
    * The option defaults and the field config registry of the panel. It needs no `plugin.json`.
    * https://grafana.com/developers/plugin-tools/how-to-guides/panel-plugins/add-panel-options

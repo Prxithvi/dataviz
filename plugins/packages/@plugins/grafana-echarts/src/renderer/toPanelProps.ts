@@ -55,7 +55,7 @@ export function preparePanel(
   adapter: Adapter,
   session: object = {},
   redraw: () => void = noop
-): { props: SpecPanelProps; notices: Notice[]; variant?: string } {
+): { props: SpecPanelProps; notices: Notice[] } {
   const theme = themeOf(spec.theme);
   const defaults = getPanelOptionsWithDefaults({
     plugin: adapter.plugin,
@@ -90,5 +90,5 @@ export function preparePanel(
     onFieldConfigChange: prepared.onFieldConfigChange ?? noop,
     onChangeTimeRange: noop,
   };
-  return { props, variant: prepared.variant, notices: prepared.notices ?? [] };
+  return { props, notices: prepared.notices ?? [] };
 }

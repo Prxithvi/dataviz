@@ -40,7 +40,23 @@ const newSignals = (): DrawSignals => ({ drawn: false, panelError: null, renderE
 const renderers = new WeakMap<HTMLElement, Renderer>();
 
 // Lazy modules stay loaded across handle replacements in the same renderer bundle.
-const warmed = new WeakMap<Adapter, Set<string>>();
+let warmed: WeakMap<Adapter, Set<string>> | undefined;
+
+/** Only timed handles need a signal for every report, including identical states. */
+class TimedStateReporter extends StateReporter {
+  constructor(
+    el: HTMLElement,
+    onState: RenderOptions['onState'],
+    private readonly finish: (state: RenderState) => void
+  ) {
+    super(el, onState);
+  }
+
+  override report(state: RenderState): void {
+    super.report(state);
+    this.finish(state);
+  }
+}
 
 class Renderer {
   private readonly root: Root;
@@ -81,7 +97,9 @@ class Renderer {
     /** The adapter of the Table view. With none, the toolbar has no Table view button. */
     private readonly tableView: Adapter | undefined
   ) {
-    this.reporter = new StateReporter(el, options?.onState);
+    this.reporter = options?.onComplete
+      ? new TimedStateReporter(el, options.onState, (state) => this.finish(state))
+      : new StateReporter(el, options?.onState);
     this.setDefaultHeight();
     this.size = this.measure();
     this.root = createRoot(el);
@@ -96,11 +114,13 @@ class Renderer {
   }
 
   /** `renderer.4`: draws a viz spec into the same root, with new signals. */
-  update(spec: unknown, start = performance.now()): void {
+  update(spec: unknown, start?: number): void {
     if (this.destroyed) {
       return;
     }
-    this.pending = this.options?.onComplete ? { start } : undefined;
+    if (this.options?.onComplete) {
+      this.pending = { start: start ?? performance.now() };
+    }
     this.reporter.rendering();
     this.updates++;
     this.signals = newSignals();
@@ -234,7 +254,6 @@ class Renderer {
   };
 
   private finish(state: RenderState): void {
-    this.reporter.report(state);
     const pending = this.pending;
     const complete = this.options?.onComplete;
     if (!pending || !complete) {
@@ -249,7 +268,9 @@ class Renderer {
       }
       const prepared = this.prepared;
       if (this.options?.measureWarmup && state.state === 'ready' && prepared?.kind === 'chart') {
-        const { adapter, variant = '' } = prepared;
+        const { adapter, props } = prepared;
+        const variant = adapter.warmupVariant?.(props) ?? '';
+        warmed ??= new WeakMap();
         const variants = warmed.get(adapter) ?? new Set<string>();
         if (!variants.has(variant) && pending.warmupMs === undefined) {
           this.pending = { start: performance.now(), warmupMs: ms };
@@ -279,12 +300,12 @@ class Renderer {
     }
     const { drawn, panelError, renderError } = this.signals;
     if (renderError) {
-      this.finish(computeState({ kind: 'error', error: renderError }));
+      this.reporter.report(computeState({ kind: 'error', error: renderError }));
     } else if (panelError !== null) {
       const error = { code: 'panel-error', message: errorMessage('panel-error', { 'panel message': panelError }) };
-      this.finish(computeState({ kind: 'panel-error', error, notices: prepared.notices }));
+      this.reporter.report(computeState({ kind: 'panel-error', error, notices: prepared.notices }));
     } else if (drawn) {
-      this.finish(computeState({ kind: 'drawn', notices: prepared.notices }));
+      this.reporter.report(computeState({ kind: 'drawn', notices: prepared.notices }));
     }
   }
 
@@ -296,9 +317,9 @@ class Renderer {
       return;
     }
     if (prepared.kind === 'error') {
-      this.finish(computeState({ kind: 'error', error: prepared.error }));
+      this.reporter.report(computeState({ kind: 'error', error: prepared.error }));
     } else if (prepared.kind === 'no-data') {
-      this.finish(computeState({ kind: 'no-data', notices: prepared.notices }));
+      this.reporter.report(computeState({ kind: 'no-data', notices: prepared.notices }));
     }
   };
 
@@ -496,7 +517,7 @@ export function createRenderer(
   adapters: Record<string, Adapter>,
   tableView?: Adapter
 ): RenderHandle {
-  const start = performance.now();
+  const start = options?.onComplete ? performance.now() : undefined;
   renderers.get(el)?.destroy();
   const renderer = new Renderer(el, options, adapters, tableView);
   renderers.set(el, renderer);

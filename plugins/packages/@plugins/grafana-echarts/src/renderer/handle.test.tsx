@@ -2,6 +2,7 @@ import { type PanelErrorSignal } from 'lib/components/panelErrorContext';
 import { act } from '@testing-library/react';
 import { useEffect, useLayoutEffect } from 'react';
 import { fixtureSpec } from 'test/rendererFixtures';
+import { ADAPTERS } from './adapters';
 import { render } from './index';
 import { type Prepared } from './prepare';
 
@@ -90,4 +91,23 @@ it('retries warm-up after a failed repeat and measures each variant once', async
   expect(onComplete).toHaveBeenCalledTimes(4);
   expect(onComplete.mock.lastCall[0].warmupMs).toBeUndefined();
   act(() => handle.destroy());
+});
+
+it('skips variant lookup unless both completion and warm-up are enabled', async () => {
+  const variant = jest.spyOn(ADAPTERS['grafana-echartscartesian-panel'], 'warmupVariant');
+  const spec = fixtureSpec('smoke-timeseries');
+  const onComplete = jest.fn();
+  try {
+    for (const options of [undefined, { measureWarmup: true }, { onComplete }]) {
+      const handle = render(document.createElement('div'), spec, options);
+      await act(async () => handle.update(spec));
+      view.onReady();
+      await Promise.resolve();
+      act(() => handle.destroy());
+    }
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(variant).not.toHaveBeenCalled();
+  } finally {
+    variant.mockRestore();
+  }
 });

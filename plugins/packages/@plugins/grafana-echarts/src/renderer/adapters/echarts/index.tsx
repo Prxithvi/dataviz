@@ -2,7 +2,7 @@
 // `../../setup` must be the first import: it fills the registries that the modules below read when they load.
 import '../../setup';
 import { type PanelPlugin } from '@grafana/data';
-import { type ChartFamily } from 'lib/echarts/charts/autoSeriesType';
+import { type ChartFamily, resolveSeriesType } from 'lib/echarts/charts/autoSeriesType';
 import { getInstanceByDom } from 'lib/echarts/echarts';
 import { loadFamily } from 'lib/echarts/loadFamily';
 import { plugin as cartesian } from 'modules/cartesian/module';
@@ -19,6 +19,7 @@ import { plugin as stateTimeline } from 'modules/state-timeline/module';
 import { plugin as statusHistory } from 'modules/status-history/module';
 import { plugin as stream } from 'modules/stream/module';
 import React from 'react';
+import { type PanelOptions } from 'types';
 import { type Adapter, type AdapterProps } from '../../adapter';
 import { readyPanel } from '../readyPanel';
 import { EChartsPanel } from './EChartsPanel';
@@ -56,6 +57,15 @@ const echarts = (plugin: PanelPlugin, family: ChartFamily): Adapter => {
 
   return {
     plugin,
+    warmupVariant: ({ options, data }) => {
+      const { seriesType, pieType, heatmapLayout, streamChartType }: Partial<PanelOptions> = options;
+      return JSON.stringify([
+        resolveSeriesType(seriesType, data.series, family),
+        pieType,
+        heatmapLayout,
+        streamChartType,
+      ]);
+    },
     prepare: (input) => prepareECharts(input, family),
     render: (props) => <ReadyPanel {...props} />,
     canvasImage,
