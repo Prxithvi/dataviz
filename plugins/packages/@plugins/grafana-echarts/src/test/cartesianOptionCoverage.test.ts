@@ -17,6 +17,7 @@ jest.mock('@grafana/i18n', () => ({ initPluginTranslations: jest.fn(), t: (key: 
 const COMPONENTS = path.join(__dirname, '../lib/components');
 
 const PANEL = ['Panel.canvas.test.tsx', 'Panel canvas renders cartesian'];
+const CANDLE_FIELDS = [PANEL[0], `${PANEL[1]} candlestick draws the fields of the field pickers`];
 const AXIS = ['axis.canvas.test.tsx', 'Panel canvas axis renders'];
 const BARS = ['bar-parity.canvas.test.tsx', 'cartesian bars: core Bar chart parity'];
 const BAR_ALIGNMENT = ['bar-alignment.canvas.test.tsx', 'cartesian bar alignment'];
@@ -37,6 +38,7 @@ const MIN_MAX = [AXIS[0], `${AXIS[1]} value axis honors explicit Min/Max bounds`
 const UNIT = [CATEGORY[0], `${CATEGORY[1]} labels stacked bar segments with the field unit`];
 const THRESHOLD_COLOR = [BARS[0], `${BARS[1]} fills each bar from its threshold step`];
 const BAR_OPTION = [BARS[0], `${BARS[1]} draws %s`];
+const XY_OPTION = ['scatter-number-x.canvas.test.tsx', 'scatter on a number x axis draws %s'];
 
 /**
  * The canvas test that draws each option at a value that is not the default: the file in `src/lib/components` and
@@ -58,12 +60,20 @@ const BASELINES: Record<string, string[]> = {
   valueLabelPosition: BAR_OPTION,
   'text.valueSize': BAR_OPTION,
   colorByField: BAR_OPTION,
+  mapping: [
+    XY_OPTION[0],
+    'scatter on a number x axis draws the X and Y fields of each series of the Manual mapping, not the time field',
+  ],
   barWidth: [PANEL[0], `${PANEL[1]} advanced options narrows the bars (bar width)`],
   groupWidth: [BARS[0], `${BARS[1]} fills the Group width of each category with a group of two bars`],
   barRadius: [PANEL[0], `${PANEL[1]} advanced options rounds the bar corners (bar radius)`],
   lineWidth: [PANEL[0], `${PANEL[1]} advanced options thickens the line (line width)`],
   fillOpacity: [PANEL[0], `${PANEL[1]} advanced options fills the area under the line (fill opacity)`],
   pointSize: [PANEL[0], `${PANEL[1]} advanced options enlarges the points (point size)`],
+  'fields.open': CANDLE_FIELDS,
+  'fields.high': CANDLE_FIELDS,
+  'fields.low': CANDLE_FIELDS,
+  'fields.close': CANDLE_FIELDS,
   boxplotShowMean: [
     PANEL[0],
     `${PANEL[1]} boxplot draws the outliers as points and the mean of each box as a marker (Show mean)`,
@@ -94,6 +104,10 @@ const BASELINES: Record<string, string[]> = {
   'annotations.multiLane': [
     OPTIONS[0],
     `${OPTIONS[1]} draws the markers of each frame in its own row, with no lines and no band`,
+  ],
+  'annotations.clustering': [
+    OPTIONS[0],
+    `${OPTIONS[1]} joins the two points that are near each other into one region marker`,
   ],
   'custom.seriesType': [CATEGORY[0], `${CATEGORY[1]} draws a line overlay over categorical bars`],
   'custom.stackSeries': [
@@ -147,6 +161,9 @@ const BASELINES: Record<string, string[]> = {
   'custom.fillOpacity': EACH_STYLE,
   'custom.pointSize': EACH_STYLE,
   'custom.showPoints': EACH_STYLE,
+  'custom.show': XY_OPTION,
+  'custom.pointShape': XY_OPTION,
+  'custom.pointStrokeWidth': XY_OPTION,
   'custom.hideFrom': [STYLE[0], `${STYLE[1]} draws no line for a field with Hide in area: Viz`],
   'custom.showValues': [STYLE[0], `${STYLE[1]} draws the value at each point of a line with Show values on`],
   'field.min': MIN_MAX,
@@ -163,6 +180,7 @@ const BASELINES: Record<string, string[]> = {
     BARS[0],
     `${BARS[1]} fills the bar that a value mapping matches with the mapping color, and labels it with the mapping text`,
   ],
+  'field.noValue': [BARS[0], `${BARS[1]} keeps the value labels at full size when a NaN bar has a long No value text`],
   // "Fill below to" finds its field by the display name.
   'field.displayName': [
     FILL_BELOW[0],
@@ -171,10 +189,7 @@ const BASELINES: Record<string, string[]> = {
 };
 
 /** Options that change the canvas and have no baseline. Remove an entry when its baseline is added. */
-const KNOWN_GAPS = [
-  // The text never draws, but the text of a NaN bar sets the font size of all the bar value labels.
-  'field.noValue',
-];
+const KNOWN_GAPS: string[] = [];
 
 const HOVER = ['integration-tests/bars/hover.integration.test.tsx', 'bar hover and legend'];
 
@@ -196,6 +211,7 @@ const TOOLTIP = 'The tooltip is DOM, not canvas.';
 
 /** Options that do not change the canvas, and the reason. */
 const NOT_ON_CANVAS: Record<string, string> = {
+  'fields.volume': 'The candlestick does not draw the volume yet (#491).',
   'animation.enabled': 'The animation changes only the frames before the last frame.',
   'legend.showLegend': LEGEND,
   'legend.displayMode': LEGEND,

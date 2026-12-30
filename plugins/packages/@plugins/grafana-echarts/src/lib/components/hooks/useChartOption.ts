@@ -3,6 +3,7 @@ import { type ChartContext, type EChartBuildOption } from 'lib/echarts/charts/ty
 import { type EChartsType } from 'lib/echarts/echarts';
 import { applyGeoView, type GeoViewState, readLiveGeoView } from 'lib/echarts/geo/liveView';
 import { buildPanelChartOption } from 'lib/echarts/options/panelOption';
+import { getPlotRect } from 'lib/echarts/plotArea';
 import {
   type LiveForceLayout,
   prepareForceStart,
@@ -16,7 +17,7 @@ import {
 } from 'lib/echarts/relations/options/view';
 import { applyForceLayoutHoverFade } from 'lib/echarts/relations/forceHoverFade';
 import { applyTreemapBreadcrumb, restoreTreemapRoot } from 'lib/echarts/treemapDrillDown';
-import { DISABLE_TIME_BRUSH_ACTION, ENABLE_TIME_BRUSH_ACTION } from 'lib/echarts/timeBrush';
+import { type BrushSelection, DISABLE_TIME_BRUSH_ACTION, ENABLE_BRUSH_ACTIONS } from 'lib/echarts/timeBrush';
 import { getTooltipTrigger } from 'lib/echarts/tooltip/option';
 import { type TooltipSink } from 'lib/echarts/tooltip/types';
 import { type ComposeOption } from 'echarts';
@@ -26,6 +27,7 @@ import { type EChartsTooltipController } from '../tooltip/types';
 
 interface Options {
   brushEnabled?: boolean;
+  brushType?: BrushSelection['brushType'];
   /** True when the panel renders a Grafana DOM legend instead of ECharts' native legend. */
   isGrafanaLegend: boolean;
   /** Width in pixels that Grafana allocated to the ECharts plot. */
@@ -36,6 +38,10 @@ interface Options {
   plotTop?: number;
   /** True for a family with a layout in pixels of the plot (`ChartModule.rebuildOnResize`). */
   rebuildOnResize?: boolean;
+  /** True to give the build the grid width of the last draw (`BaseOptionParts.gridWidth`). A new width builds the option again. */
+  measureGrid?: boolean;
+  /** True for a chart that picks its axis ticks from the plot size (`ChartModule.updateAxesOnResize`). */
+  updateAxesOnResize?: boolean;
   /** The frame that the user zoomed into, for a chart with `ChartModule.getViewport` (`useFlameGraphZoom`). */
   viewRoot?: string;
   /** Receives hovered tooltip content; threaded into the option's formatters. */
@@ -101,13 +107,23 @@ function applyRelationsView(option: EChartBuildOption, view: RelationsViewState)
   }
 }
 
+/** The axis components of the charts with `ChartModule.updateAxesOnResize`. */
+const AXIS_KEYS = ['xAxis', 'yAxis', 'singleAxis'];
+
+/** The y axes of `option`, as a new list. */
+function listYAxes(option: ComposeOption<YAXisOption> | null): YAXisOption[] {
+  const yAxis = option?.yAxis;
+  return Array.isArray(yAxis) ? [...yAxis] : [];
+}
+
 /**
  * Rebuild the panel's ECharts option and push it to the instance whenever the
  * chart context changes.
  *
  * `chartContext` is memoized upstream (Panel.tsx), so this effect — and the
  * option build inside it — skips incidental hover, legend, and size re-renders.
- * With `rebuildOnResize`, a new plot size also builds the option again.
+ * With `rebuildOnResize`, a new plot size also builds the option again. With `measureGrid`, so does a
+ * new grid width after a draw. With `updateAxesOnResize`, a new plot size replaces only the axes.
  * Building in an effect rather than a `useMemo` keeps the work off the render path.
  */
 export function useChartOption(
@@ -115,11 +131,14 @@ export function useChartOption(
   chartContext: ChartContext,
   {
     brushEnabled = true,
+    brushType = 'lineX',
     isGrafanaLegend,
     plotWidth,
     plotHeight,
     plotTop = 0,
     rebuildOnResize = false,
+    measureGrid = false,
+    updateAxesOnResize = false,
     viewRoot,
     tooltipSink,
     tooltipPointerTime,
@@ -130,13 +149,37 @@ export function useChartOption(
     yAxesRef,
   }: Options
 ): void {
+  // ECharts calculates the grid in its layout, so the width is known only after a draw. Whole pixels, so a
+  // build that moves the grid by a part of a pixel does not start one more build.
+  const [measuredGridWidth, setGridWidth] = useState<number>();
+  useEffect(() => {
+    if (!chart || !measureGrid) {
+      return undefined;
+    }
+    const measure = () => {
+      const width = getPlotRect(chart)?.width;
+      setGridWidth(width == null ? undefined : Math.round(width));
+    };
+    // https://echarts.apache.org/en/api.html#events.finished
+    chart.on('finished', measure);
+    return () => {
+      // A disposed chart has no listeners (see `useBrushTimeZoom`).
+      if (!chart.isDisposed()) {
+        chart.off('finished', measure);
+      }
+    };
+  }, [chart, measureGrid]);
+  const gridWidth = measureGrid ? measuredGridWidth : undefined;
   // A new size runs the build effect only for a family with a layout in pixels.
-  const sizeKey = rebuildOnResize ? `${plotWidth}x${plotHeight}` : undefined;
+  const sizeKey = rebuildOnResize ? `${plotWidth}x${plotHeight}x${gridWidth}` : undefined;
+  // The plot size of the axes that the chart has.
+  const axesSize = useRef({ plotWidth, plotHeight });
   const [fontLoadVersion, setFontLoadVersion] = useState(0);
   const optionsRef = useRef({
     isGrafanaLegend,
     plotWidth,
     plotHeight,
+    gridWidth,
     plotTop,
     viewRoot,
     tooltipSink,
@@ -144,7 +187,7 @@ export function useChartOption(
     reportTooltipTrigger,
   });
   const brushChart = useRef<EChartsType | null>(null);
-  const cursorAction = brushEnabled ? ENABLE_TIME_BRUSH_ACTION : DISABLE_TIME_BRUSH_ACTION;
+  const cursorAction = brushEnabled ? ENABLE_BRUSH_ACTIONS[brushType] : DISABLE_TIME_BRUSH_ACTION;
   const brushAction = useRef(cursorAction);
   // A refresh can disable the brush without rebuilding the chart option.
   useEffect(() => {
@@ -163,6 +206,7 @@ export function useChartOption(
       isGrafanaLegend,
       plotWidth,
       plotHeight,
+      gridWidth,
       plotTop,
       viewRoot,
       tooltipSink,
@@ -170,6 +214,7 @@ export function useChartOption(
       reportTooltipTrigger,
     };
   }, [
+    gridWidth,
     isGrafanaLegend,
     plotHeight,
     plotTop,
@@ -253,9 +298,9 @@ export function useChartOption(
     }
     const option = buildPanelChartOption(chartContext, current);
     brushChart.current = option && 'brush' in option ? chart : null;
+    axesSize.current = current;
     if (yAxesRef) {
-      const { yAxis }: ComposeOption<YAXisOption> = option ?? {};
-      yAxesRef.current = Array.isArray(yAxis) ? [...yAxis] : [];
+      yAxesRef.current = listYAxes(option);
     }
 
     // Nothing to draw from this data: clear the canvas and leave the panel empty
@@ -290,10 +335,6 @@ export function useChartOption(
       isPreview: chartContext.options?.isPreview === true,
     });
 
-    // Tell the tooltip controller the resolved trigger so it hides item tooltips
-    // on `mouseout` but keeps axis ("All") tooltips open across the grid.
-    current.reportTooltipTrigger(getTooltipTrigger(option));
-
     // `notMerge` replaces the previous option outright (removing any components
     // the new option omits) instead of merging into it. This effect rebuilds the
     // whole option on every change and the panel switches across chart families
@@ -322,6 +363,9 @@ export function useChartOption(
     if (treemapRoot != null) {
       restoreTreemapRoot(chart, option, treemapRoot);
     }
+    // Tell the tooltip controller the resolved trigger so it hides item tooltips
+    // on `mouseout` but keeps axis ("All") tooltips open across the grid.
+    current.reportTooltipTrigger(getTooltipTrigger(option));
     // `tooltipSink`/`reportTooltipTrigger` are stable (see useEChartsTooltip), so
     // this effect still only re-runs on chart, context, size, or legend changes.
   }, [
@@ -341,4 +385,28 @@ export function useChartOption(
     variant,
     viewRoot,
   ]);
+
+  // A new size gets the axes of a new option, and the series stay. The effect above has already set the axes when
+  // it ran for this size.
+  // shortcut: this builds the full option to get its axes, so it converts the data again. Build only the axes if a
+  // resize with many points is slow.
+  useEffect(() => {
+    const { plotWidth: width, plotHeight: height } = axesSize.current;
+    if (!chart || !updateAxesOnResize || (width === plotWidth && height === plotHeight)) {
+      return;
+    }
+    axesSize.current = { plotWidth, plotHeight };
+    const option = buildPanelChartOption(chartContext, optionsRef.current);
+    if (!option) {
+      return;
+    }
+    if (yAxesRef) {
+      yAxesRef.current = listYAxes(option);
+    }
+    const axes = Object.fromEntries(Object.entries(option).filter(([key]) => AXIS_KEYS.includes(key)));
+    // `replaceMerge` removes the keys that the new axes do not have, for example `showMinLabel`. `lazyUpdate` leaves
+    // the draw to `useChartResize`, which runs after this effect.
+    // https://echarts.apache.org/en/api.html#echartsInstance.setOption
+    chart.setOption(axes, { replaceMerge: Object.keys(axes), lazyUpdate: true });
+  }, [chart, chartContext, plotWidth, plotHeight, updateAxesOnResize, yAxesRef]);
 }

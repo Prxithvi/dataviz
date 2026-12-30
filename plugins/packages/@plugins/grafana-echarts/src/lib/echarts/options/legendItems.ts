@@ -16,7 +16,7 @@ import { type VizLegendItem } from '@grafana/ui';
 import type { MultiValueSeriesType, PieLegendValue } from 'editor/types';
 import { type ChartContext } from 'lib/echarts/charts/types';
 import { framesToCategoryCartesian } from 'lib/echarts/converters/categoryCartesianModel';
-import { forEachTimeSeriesField } from 'lib/echarts/converters/frames';
+import { forEachTimeSeriesField, framesHaveTimeField } from 'lib/echarts/converters/frames';
 import { multiValueCartesianToEChartsOption } from 'lib/echarts/converters/multiValueCartesian';
 import { frameToMultivariate } from 'lib/echarts/converters/multivariate';
 import { formatPieShare, getPieSliceTotal, resolvePieSlices } from 'lib/echarts/converters/pie';
@@ -50,7 +50,9 @@ export function buildTimeSeriesLegendItems(
   fieldConfig: FieldConfigSource,
   timeZone?: string,
   /** Stacked fields of `series` in percent stacking: they share one axis. */
-  percentFields?: Set<Field>
+  percentFields?: Set<Field>,
+  /** `ChartContext.seriesNames`: the label of an item when it is not the display name of its field. */
+  seriesNames?: Map<Field, string>
 ): VizLegendItem[] {
   const refs: Array<{ frame: DataFrame; frameIndex: number; field: Field; fieldIndex: number; label: string }> = [];
   forEachTimeSeriesField(series, ({ frame, frameIndex, field, fieldIndex }) => {
@@ -71,9 +73,9 @@ export function buildTimeSeriesLegendItems(
   const rightAxis = new Set(refs.filter((_, i) => sides[i] === 'right').map((ref) => ref.field));
 
   return refs.map(({ field, frameIndex, fieldIndex, label }) => ({
-    label,
+    label: seriesNames?.get(field) ?? label,
     fieldName: label,
-    color: getCartesianSeriesColor(field, series, theme),
+    color: getCartesianSeriesColor(field, series, theme, !framesHaveTimeField(series)),
     yAxis: rightAxis.has(field) ? 2 : 1,
     // Kept in the legend when hidden from the viz so it can be toggled back.
     disabled: hidden.has(label),
@@ -188,9 +190,10 @@ export function buildMultiValueCartesianLegendItems(ctx: ChartContext<MultiValue
 export function buildRadarLegendItems(
   series: DataFrame[],
   theme: GrafanaTheme2,
-  fieldConfig: FieldConfigSource
+  fieldConfig: FieldConfigSource,
+  colorByField?: string
 ): VizLegendItem[] {
-  const model = frameToMultivariate(series, theme, fieldConfig);
+  const model = frameToMultivariate(series, theme, fieldConfig, colorByField);
   return (model?.items ?? []).map(({ name, rowIndex, color, hidden }) => ({
     label: name,
     fieldName: name,
