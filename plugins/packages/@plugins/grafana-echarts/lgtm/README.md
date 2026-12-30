@@ -27,7 +27,7 @@ _Grafana ran a query_, not because a fixture said so:
 The corollary: **a quiet stack is a flat dashboard.** Open a few dashboards or
 pan the time picker to give it something to measure.
 
-A sixth container, Pyroscope, stores the [CPU profiles of the charts](#cpu-profiles-of-the-charts)
+A sixth container, Pyroscope, stores the [CPU and memory profiles of the charts](#cpu-and-memory-profiles-of-the-charts)
 and its own profiles. Alloy reads its logs, but Prometheus does not scrape it.
 
 This is the deliberate difference from
@@ -64,21 +64,33 @@ Image versions come from `GRAFANA_VERSION` (the compose files hold the default; 
 `.env` or the environment overrides it), `LOKI_VERSION`, `TEMPO_VERSION`,
 `PROMETHEUS_VERSION`, `ALLOY_VERSION` and `PYROSCOPE_VERSION`.
 
-## CPU profiles of the charts
+## CPU and memory profiles of the charts
 
-`pnpm run e2e:profile` opens one provisioned panel for each chart type in Chromium, records CPU profiles
+`pnpm run e2e:profile` opens one provisioned panel for each chart type in Chromium, records CPU and memory profiles
 ([tests-profile/charts.spec.ts](../tests-profile/charts.spec.ts)), and pushes them to Pyroscope.
-`dashboards/e2e-profiles.json` shows them in the ECharts flame graph.
+`dashboards/e2e-profiles.json` shows them as bars for each run and as ECharts flame graphs.
 
 1. Start the stack: `pnpm run server:lgtm`.
-2. Record: `pnpm run e2e:profile`. It takes approximately 4 minutes. For one chart, add `-g ' sankey'`.
+2. Record: `pnpm run e2e:profile`. For one chart, add `-g ' sankey'`.
 3. Open http://localhost:3010/d/echarts-lgtm-e2e-profiles.
 
-Each profile has three labels:
+A run of all the charts takes approximately 11 minutes. To make it shorter, run the CPU profiles alone with `-g ' cpu'`
+(4 minutes), then the memory profiles in parallel with `-g space --workers 4` (2 minutes). Do not run the CPU profiles in
+parallel, because the tests then slow each other down.
+
+The run records three measures. Each one has its own pass, because the memory profiler makes the page slower:
+
+- CPU time (`cpu`).
+- Memory allocated (`alloc_space`): all the memory that the phase allocates, also for the objects that the garbage
+  collector removes.
+- Memory in use (`inuse_space`): the part that the page still holds after a garbage collection.
+
+Each profile has four labels:
 
 - `chart`: the chart type.
 - `phase`: `load` (open the dashboard), `refresh` (10 refreshes) or `hover` (60 pointer moves).
 - `branch`: the Git branch, or the value of `PROFILE_BRANCH`.
+- `run`: the start time and the commit, or the value of `PROFILE_RUN`.
 
 To compare two branches, build and record each one, then select both in the Branch list of the dashboard.
 
@@ -88,10 +100,16 @@ if the file changed after that.
 
 Read the results with these limits:
 
-- The profile covers the full page: Grafana, React and Playwright also use CPU time. To see only the chart, click its
-  frame.
-- The dashboard adds all the runs in the time range together. Compare branches that have the same number of runs.
-- The numbers are different on each computer. Do not use the computer for other work during a run.
+- The profile covers the full page: Grafana, React and Playwright also use CPU time and memory. To see only the chart,
+  click its frame.
+- The CPU time changes between runs of the same code. In two runs of the `refresh` phase, the median difference was 6 %
+  and the largest was 25 %. Before you call a chart slower, make some runs of each branch.
+- Memory allocated in the `refresh` phase changes the least, approximately 3 % for the charts that ran two times. Memory
+  in use after the `load` phase changed by up to 28 %.
+- The bars show each run. The flame graphs add all the runs in the time range together, so compare branches that have the
+  same number of runs.
+- The bars are correct for a time range of less than 45 hours.
+- The CPU time is different on each computer. Do not use the computer for other work during a run.
 - The stack builds the plugin with `--env keepNames`, so the functions keep their names. The other builds shorten them.
 
 ## Dashboards and datasources

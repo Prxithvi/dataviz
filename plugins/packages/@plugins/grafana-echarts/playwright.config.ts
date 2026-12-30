@@ -71,7 +71,7 @@ export default defineConfig<PluginOptions>({
       },
       dependencies: ['auth'],
     },
-    // Not a test of behavior, and not in CI: `pnpm run e2e:profile` records CPU profiles against `pnpm run server:lgtm`.
+    // Not a test of behavior, and not in CI: `pnpm run e2e:profile` records profiles against `pnpm run server:lgtm`.
     {
       name: 'profile',
       testDir: './tests-profile',

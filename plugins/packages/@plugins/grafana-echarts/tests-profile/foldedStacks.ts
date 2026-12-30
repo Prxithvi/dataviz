@@ -29,36 +29,51 @@ async function frameName({ functionName, url, lineNumber, columnNumber }: CallFr
   return file.startsWith('react-dom/') ? 'react-dom' : `${name} ${file}:${(original?.originalLine ?? lineNumber) + 1}`;
 }
 
-/**
- * One `frame;frame;frame <microseconds>` line for each stack, without the idle time.
- * https://github.com/brendangregg/FlameGraph#2-fold-stacks
- */
-export async function foldedStacks({ nodes, samples = [], timeDeltas = [] }: CpuProfile, loadMap: LoadMap) {
+/** The shape of https://chromedevtools.github.io/devtools-protocol/tot/HeapProfiler/#type-SamplingHeapProfileNode */
+interface StackNode {
+  callFrame: CallFrame;
+  selfSize: number;
+  children: StackNode[];
+}
+
+/** The CPU profile as a tree, with the self time in microseconds and without the idle time. */
+export function cpuStacks({ nodes, samples = [], timeDeltas = [] }: CpuProfile): StackNode {
   const selfTime = new Map<number, number>();
   // A delta is the time before its sample, so the time of a sample is the next delta.
   samples.forEach((id, index) => selfTime.set(id, (selfTime.get(id) ?? 0) + Math.max(0, timeDeltas[index + 1] ?? 0)));
 
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const lines: string[] = [];
-  const visit = async (id: number, parents: string[]): Promise<void> => {
+  const toStack = (id: number): StackNode => {
     const { callFrame, children = [] } = byId.get(id)!;
-    if (callFrame.functionName === '(idle)') {
-      return;
-    }
+    return {
+      callFrame,
+      selfSize: selfTime.get(id) ?? 0,
+      children: children.filter((child) => byId.get(child)!.callFrame.functionName !== '(idle)').map(toStack),
+    };
+  };
+  return toStack(nodes[0].id);
+}
+
+/**
+ * One `frame;frame;frame <self size>` line for each stack.
+ * https://github.com/brendangregg/FlameGraph#2-fold-stacks
+ */
+export async function foldedStacks(root: StackNode, loadMap: LoadMap) {
+  const lines: string[] = [];
+  const visit = async ({ callFrame, selfSize, children }: StackNode, parents: string[]): Promise<void> => {
     let stack = parents;
     if (callFrame.functionName !== '(root)') {
       // `;` separates the frames.
       const name = (await frameName(callFrame, loadMap)).replace(/[;\n]/g, ' ');
       stack = name === 'react-dom' && parents.at(-1) === name ? parents : [...parents, name];
     }
-    const time = selfTime.get(id) ?? 0;
-    if (time > 0 && stack.length > 0) {
-      lines.push(`${stack.join(';')} ${time}`);
+    if (selfSize > 0 && stack.length > 0) {
+      lines.push(`${stack.join(';')} ${selfSize}`);
     }
     for (const child of children) {
       await visit(child, stack);
     }
   };
-  await visit(nodes[0].id, []);
+  await visit(root, []);
   return lines.join('\n');
 }

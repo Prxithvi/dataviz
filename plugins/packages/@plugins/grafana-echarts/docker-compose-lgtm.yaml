@@ -146,7 +146,7 @@ services:
       - lgtm-prometheus-data:/prometheus
     restart: on-failure
 
-  # Stores the CPU profiles that `pnpm run e2e:profile` pushes, and its own.
+  # Stores the CPU and memory profiles that `pnpm run e2e:profile` pushes, and its own.
   pyroscope:
     image: grafana/pyroscope:${PYROSCOPE_VERSION:-2.5.1}
     labels: *lgtm-labels

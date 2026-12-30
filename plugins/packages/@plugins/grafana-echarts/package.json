@@ -25,7 +25,7 @@
     "e2e": "playwright test --project=relations",
     "e2e:full": "GRAFANA_PORT=${GRAFANA_PORT:-3020} playwright test --project=full",
     "e2e:full:10x": "pnpm run e2e:full --repeat-each=10 --trace=off --retries=0 --max-failures=1",
-    "e2e:profile": "GRAFANA_PORT=${GRAFANA_PORT:-3010} playwright test --project=profile",
+    "e2e:profile": "PROFILE_RUN=\"${PROFILE_RUN:-$(date '+%Y-%m-%d %H:%M') $(git rev-parse --short HEAD)}\" GRAFANA_PORT=${GRAFANA_PORT:-3010} playwright test --project=profile",
     "e2e:debug": "pnpm run e2e --debug",
     "e2e:10x": "pnpm run e2e --repeat-each=10 --trace=off --retries=0 --max-failures=1",
     "bench:dataset": "node scripts/bench/dataset-vs-tuples.mjs",
