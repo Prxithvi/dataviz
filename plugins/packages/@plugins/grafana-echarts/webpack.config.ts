@@ -291,7 +291,7 @@ const pluginConfig = async (env: Env): Promise<Configuration> => {
     },
   };
 
-  // `pnpm run server:lgtm` passes `--env keepNames`, so the CPU profiles of `pnpm run e2e:profile` show the function
+  // `pnpm run server:lgtm` passes `--env keepNames`, so the profiles of `pnpm run e2e:profile` show the function
   // names of the source. https://github.com/terser/terser#minify-options
   if (env.keepNames) {
     base.optimization.minimizer = [new TerserPlugin({ terserOptions: { mangle: false } })];

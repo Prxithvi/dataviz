@@ -17,4 +17,4 @@ The **Chart profiles** scenarios show where each ECharts chart uses CPU time in 
 
 The Chart profiles workflow records the charts each day and uploads the `chart-profiles` artifact. Then it runs the Renderer playground workflow, which adds the latest artifact from main to the site. Without an artifact, the playground has no profiles.
 
-To see your own profiles, [record them](../../@plugins/grafana-echarts/lgtm/README.md#cpu-profiles-of-the-charts) with `PROFILE_DIR=../../@tooling/renderer-playground/profiles`, then run `pnpm playground`. Git ignores this directory.
+To see your own profiles, [record them](../../@plugins/grafana-echarts/lgtm/README.md#cpu-and-memory-profiles-of-the-charts) with `PROFILE_DIR=../../@tooling/renderer-playground/profiles`, then run `pnpm playground`. Git ignores this directory.

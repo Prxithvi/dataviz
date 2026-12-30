@@ -1,6 +1,5 @@
 import { SourceMap } from 'node:module';
-import { expect, test } from '@grafana/plugin-e2e';
-import { flameGraphColumns, foldedStacks } from './foldedStacks';
+import { cpuStacks, flameGraphColumns, foldedStacks } from './foldedStacks';
 
 const frame = (functionName: string, url = '', columnNumber = 0) => ({
   functionName,
@@ -22,7 +21,7 @@ test('foldedStacks gives the self time of each stack, with original names and wi
     sourceRoot: '',
   });
   const folded = await foldedStacks(
-    {
+    cpuStacks({
       nodes: [
         { id: 1, callFrame: frame('(root)'), children: [2, 3] },
         { id: 2, callFrame: frame('(idle)') },
@@ -34,7 +33,7 @@ test('foldedStacks gives the self time of each stack, with original names and wi
       endTime: 1000,
       samples: [2, 4, 5, 5, 2],
       timeDeltas: [0, 100, 200, 30, 4],
-    },
+    }),
     async (url) => (url.endsWith('/a.js') ? map : undefined)
   );
   expect(folded).toBe('react-dom 200\nreact-dom;draw lib/a.ts:3 34');

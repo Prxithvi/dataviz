@@ -71,7 +71,7 @@ export default defineConfig<PluginOptions>({
       },
       dependencies: ['auth'],
     },
-    // Not a test of behavior: `pnpm run e2e:profile` records CPU profiles against `pnpm run server:lgtm`.
+    // Not a test of behavior: `pnpm run e2e:profile` records profiles against `pnpm run server:lgtm`.
     // In CI, only chart-profiles.yml runs it.
     {
       name: 'profile',
