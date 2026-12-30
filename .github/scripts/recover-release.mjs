@@ -1,6 +1,7 @@
 // Resolve an existing draft to a trusted commit. Never creates releases or tags.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readdirSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 function releaseEnabled(directory, id) {
@@ -17,6 +18,8 @@ function writeMatrix(releases) {
     artifacts: releases.filter((entry) => entry.kind === 'artifact'),
     publishing: [],
   };
+  const renderer = matrix.artifacts.find((entry) => entry.id === 'grafana-echarts-renderer');
+  if (renderer) appendFileSync(process.env.GITHUB_OUTPUT, `renderer-tag=${renderer.tag}\n`);
   for (const [key, entries] of Object.entries(matrix)) {
     appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${JSON.stringify(entries)}\n`);
   }
@@ -56,9 +59,9 @@ if (!release.isDraft) {
   const entry = target ?? artifact;
   if (!entry) throw new Error('Unknown release target');
   const result = { ...entry, kind: target ? 'plugin' : 'artifact', tag, sha, version: tag.split('/v')[1],
-    dist: artifact?.dist ?? '', package_json: artifact?.package_json ?? '',
-    files: target ? 'release-assets/*.zip\nrelease-assets/*.zip.sha1' : 'release-assets/files/*',
-    notes: target ? '' : 'release-assets/notes/release-notes.md' };
+    dist: artifact?.dist ?? '', package_json: artifact?.package_json ?? '' };
   delete result.publish;
-  writeMatrix([result]);
+  const filter = fileURLToPath(new URL('./release-assets.jq', import.meta.url));
+  const recovered = JSON.parse(execFileSync('jq', ['-f', filter], { input: JSON.stringify(result), encoding: 'utf8' }));
+  writeMatrix([recovered]);
 }

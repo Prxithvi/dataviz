@@ -40,7 +40,7 @@ jobs:
   # Table ships through npm Trusted Publishing, outside the plugin and Renderer matrix.
   table:
     name: Table release PR and tag
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.recovery-tag == '' && inputs.recovery-sha == ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -102,7 +102,7 @@ jobs:
       plugins: ${{ steps.recovery.outputs.plugins || steps.matrix.outputs.plugins }}
       artifacts: ${{ steps.recovery.outputs.artifacts || steps.matrix.outputs.artifacts }}
       publishing: ${{ steps.recovery.outputs.publishing || steps.matrix.outputs.publishing }}
-      renderer-tag: ${{ fromJSON(steps.renderer.outputs.release-outputs || '{}').tag_name }}
+      renderer-tag: ${{ steps.recovery.outputs.renderer-tag || fromJSON(steps.renderer.outputs.release-outputs || '{}').tag_name }}
       # 'true' when a release-please run failed: the result job then fails.
       failed: ${{ steps.renderer.outcome == 'failure' || steps.relations.outcome == 'failure' || steps.part-to-whole.outcome == 'failure' }}
     env:

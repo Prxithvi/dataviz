@@ -189,6 +189,13 @@ function steps(jobLines: string[]): string[][] {
 describe('release-please.yml publishes a release only after its files', () => {
 	const releaseJobs = jobs('.github/workflows/release-please.yml');
 
+	test('draft recovery skips independent npm release jobs', () => {
+		for (const job of releaseJobs) {
+			if (job.name === 'release-please' || !job.lines.some(line => line.includes('uses: $/.github/actions/release-please'))) continue;
+			assert.ok(job.lines.some(line => line.startsWith('    if:') && line.includes("inputs.recovery-tag == '' && inputs.recovery-sha == ''")), job.name);
+		}
+	});
+
 	test('renderer publication runs after successful attachment even when the plugin build was skipped', () => {
 		const renderer = releaseJobs.find((job) => job.name === 'publish-viz-renderer');
 		assert.ok(renderer?.lines.includes("    if: ${{ !cancelled() && needs.attach.result == 'success' && needs.release-please.outputs.renderer-tag != '' }}"));

@@ -448,5 +448,7 @@ Pie catalog publishing is disabled pending approval for its core plugin ID. Main
 Run **Release Please** on main with both `recovery-tag` and `recovery-sha`.
 Use the existing tag and its full commit SHA. Recovery verifies main ancestry and
 release registration at both revisions, then runs the usual build and attachment
-jobs for that draft. Catalog publishing stays disabled. Leave both fields blank
+jobs for that draft, including panel specs for ECharts panels. Successful Renderer
+attachment triggers npm publication from the verified tag. Recovery skips Table
+release automation and catalog publishing. Published releases are never republished. Leave both fields blank
 for a normal release-please run.
