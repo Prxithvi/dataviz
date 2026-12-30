@@ -1,0 +1,179 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "CPU profiles of each chart in a real browser. `pnpm run e2e:profile` records them. See lgtm/README.md.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [],
+  "schemaVersion": 39,
+  "tags": ["echarts", "lgtm", "profiles", "flamegraph"],
+  "templating": {
+    "list": [
+      {
+        "name": "chart",
+        "label": "Chart",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-pyroscope-datasource",
+          "uid": "lgtm-pyroscope"
+        },
+        "query": {
+          "refId": "A",
+          "type": "labelValue",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+          "labelName": "chart"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "phase",
+        "label": "Phase",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-pyroscope-datasource",
+          "uid": "lgtm-pyroscope"
+        },
+        "query": {
+          "refId": "A",
+          "type": "labelValue",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+          "labelName": "phase"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "branch",
+        "label": "Branch",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-pyroscope-datasource",
+          "uid": "lgtm-pyroscope"
+        },
+        "query": {
+          "refId": "A",
+          "type": "labelValue",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+          "labelName": "branch"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": false
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "ECharts — CPU profiles of the e2e charts (LGTM)",
+  "uid": "echarts-lgtm-e2e-profiles",
+  "version": 1,
+  "weekStart": "",
+  "panels": [
+    {
+      "id": 1,
+      "type": "grafana-echartscartesian-panel",
+      "title": "CPU by chart, $phase",
+      "description": "One bar for each run of `pnpm run e2e:profile`. Compare the heights of one chart between runs. Pyroscope divides the CPU time by the step, so the absolute value changes with the time range.",
+      "datasource": {
+        "type": "grafana-pyroscope-datasource",
+        "uid": "lgtm-pyroscope"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": { "displayName": "${__field.labels.chart}" },
+        "overrides": []
+      },
+      "options": {
+        "seriesType": "bar",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "right",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-pyroscope-datasource",
+            "uid": "lgtm-pyroscope"
+          },
+          "queryType": "metrics",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+          "labelSelector": "{service_name=\"echarts-e2e\",phase=\"$phase\",branch=~\"${branch:pipe}\"}",
+          "groupBy": ["chart"]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "grafana-echartshierarchy-panel",
+      "title": "$chart, $phase — $branch",
+      "description": "All profiles of the time range, added together. Select two branches to compare them. Click a frame to focus it.",
+      "datasource": {
+        "type": "grafana-pyroscope-datasource",
+        "uid": "lgtm-pyroscope"
+      },
+      "gridPos": {
+        "h": 22,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "repeat": "branch",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "seriesType": "flamegraph",
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-pyroscope-datasource",
+            "uid": "lgtm-pyroscope"
+          },
+          "queryType": "profile",
+          "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+          "labelSelector": "{service_name=\"echarts-e2e\",chart=\"$chart\",phase=\"$phase\",branch=\"$branch\"}",
+          "groupBy": [],
+          "maxNodes": 16384
+        }
+      ]
+    }
+  ]
+}
