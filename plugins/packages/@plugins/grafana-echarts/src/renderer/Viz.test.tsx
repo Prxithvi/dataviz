@@ -1,34 +1,43 @@
 import { render } from '@testing-library/react';
 import React, { StrictMode } from 'react';
 import { Viz } from '../../scripts/react/react';
+import { VizStandalone } from '../../scripts/react/standalone-react';
 
-const mockRender = jest.fn();
-jest.mock('@grafana/viz-renderer/standalone', () => ({ render: (...args: unknown[]) => mockRender(...args) }), {
+const mockShared = jest.fn();
+const mockStandalone = jest.fn();
+jest.mock('@grafana/viz-renderer', () => ({ render: (...args: unknown[]) => mockShared(...args) }), { virtual: true });
+jest.mock('@grafana/viz-renderer/standalone', () => ({ render: (...args: unknown[]) => mockStandalone(...args) }), {
   virtual: true,
 });
 
-it('releases Strict Mode mounts and updates the surviving handle with the latest callbacks', () => {
-  const first = { destroy: jest.fn() };
+it.each([
+  { Component: Viz, draw: mockShared },
+  { Component: VizStandalone, draw: mockStandalone },
+])('$Component.name mounts once in Strict Mode and releases the chosen renderer', async ({ Component, draw }) => {
   const active = { destroy: jest.fn(), update: jest.fn() };
-  mockRender.mockReturnValueOnce(first).mockReturnValueOnce(active);
+  draw.mockReturnValue(active);
   const initial = jest.fn();
   const latest = jest.fn();
-  const panel = (spec: number, onComplete = latest) => (
+  const preview = (spec: number, onComplete = latest) => (
     <StrictMode>
-      <Viz spec={spec} onComplete={onComplete} />
+      <Component spec={spec} onComplete={onComplete} />
     </StrictMode>
   );
-  const { rerender, unmount } = render(panel(1, initial));
-  expect(first.destroy).toHaveBeenCalledTimes(1);
-  rerender(panel(1));
-  rerender(panel(2));
-  rerender(panel(3));
+  const { rerender, unmount } = render(preview(1, initial));
+  await Promise.resolve();
+  expect(draw).toHaveBeenCalledTimes(1);
+  rerender(preview(1));
+  rerender(preview(2));
+  rerender(preview(3));
   expect(active.update.mock.calls).toEqual([[2], [3]]);
-  const options = mockRender.mock.calls[1][2];
+  const options = draw.mock.calls[0][2];
   options.onComplete({ state: { state: 'error' }, ms: 1 });
   options.onComplete({ state: { state: 'ready' }, ms: 2 });
   expect(initial).not.toHaveBeenCalled();
   expect(latest).toHaveBeenLastCalledWith({ state: { state: 'ready' }, ms: 2 });
   unmount();
+  options.onComplete({ state: { state: 'ready' }, ms: 3 });
+  await Promise.resolve();
+  expect(latest).toHaveBeenCalledTimes(2);
   expect(active.destroy).toHaveBeenCalledTimes(1);
 });

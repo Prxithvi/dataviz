@@ -46,7 +46,9 @@ async function smoke(dir) {
       onState: state => console.log(state.state),
       onComplete: ({ state, ms, warmupMs }) => console.log(state.state, ms, warmupMs),
     };
+    import { VizStandalone } from '@grafana/viz-renderer/standalone/react';
     createElement(Viz, props);
+    createElement(VizStandalone, props);
     import { render as standalone } from '@grafana/viz-renderer/standalone';
     import { initializeECharts } from '@grafana/viz-renderer/runtime';
     import { registerHeatmapCellsShape } from '@grafana/viz-renderer/echarts';
@@ -73,6 +75,14 @@ async function smoke(dir) {
     for (const standalone of [false, true]) {
       const entry = join(dir, 'app.mjs');
       const host = `
+        import { createElement, StrictMode } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { Viz } from '@grafana/viz-renderer/react';
+        window.mountViz = () => {
+          const root = createRoot(container);
+          root.render(createElement(StrictMode, null, createElement(Viz, { spec, style: { height: 360 } })));
+          window.unmountViz = () => root.unmount();
+        };
         import * as core from 'echarts/core';
         import { initializeECharts } from '@grafana/viz-renderer/runtime';
         import { registerHeatmapCellsShape } from '@grafana/viz-renderer/echarts';
@@ -167,6 +177,13 @@ async function smoke(dir) {
       }
       await page.evaluate(() => window.destroyChart());
       assert.equal(await page.locator('canvas').count(), 0);
+      if (!standalone) {
+        await page.evaluate(() => window.mountViz());
+        await page.waitForSelector('[data-viz-state="ready"] canvas', { timeout: 15000 });
+        assert.ok(await page.evaluate(() => window.series()?.type === 'line'));
+        await page.evaluate(() => window.unmountViz());
+        assert.equal(await page.locator('canvas').count(), 0);
+      }
       await page.close();
       assert.deepEqual(pageErrors, []);
     }

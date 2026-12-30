@@ -1,7 +1,7 @@
 # @grafana/viz-renderer
 
 Render an existing Grafana panel specification and its query results in a browser.
-Both entries expose the same API as the MCP renderer. This preview uses version 1
+Both imperative entries expose the same API as the MCP renderer. This preview uses version 1
 of the Grafana viz contract. A future release may introduce a breaking input change.
 Pin the package version while the API is experimental.
 
@@ -131,9 +131,13 @@ Registration rejects conflicting revisions and recursive calls. A failed early h
 
 ## Embed a visualization in React
 
-Install React and React DOM matching the package peer versions. The React entry
-uses the standalone renderer internally. Importing standalone directly requires
-no host React installation.
+`Viz` uses the shared renderer. Install the host dependencies described above
+to share React, Grafana UI and ECharts and load chart families on demand.
+
+For a React app that does not provide Grafana or ECharts, import
+`{ VizStandalone }` from `@grafana/viz-renderer/standalone/react` instead.
+It takes the same props and uses the bundled renderer. The wrapper uses the
+host's React hooks. The imperative `/standalone` entry needs no host React.
 
 ```tsx
 import { Viz, type RenderCompletion } from '@grafana/viz-renderer/react';

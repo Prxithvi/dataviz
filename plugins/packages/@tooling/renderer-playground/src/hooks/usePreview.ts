@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { useTheme2 } from '@grafana/ui';
-import type { RenderCompletion } from '@grafana/viz-renderer/react';
+import type { RenderCompletion } from '@grafana/viz-renderer/standalone/react';
 
 import type { Snapshot } from '../utils/snapshot.ts';
 

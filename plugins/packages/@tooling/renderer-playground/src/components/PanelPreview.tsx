@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
 import { Box, Text } from '@grafana/ui';
-import { Viz } from '@grafana/viz-renderer/react';
 import type { RenderState } from '@grafana/viz-renderer/standalone';
+import { VizStandalone } from '@grafana/viz-renderer/standalone/react';
 
 import type { Example as Scenario } from '../examples/catalog.ts';
 import { usePreview } from '../hooks/usePreview.ts';
@@ -49,7 +49,9 @@ export function PanelPreview({
           <Text color="error">{message}</Text>
         </Box>
       )}
-      {spec && <Viz className="panel-body" spec={spec} measureWarmup onState={setState} onComplete={onComplete} />}
+      {spec && (
+        <VizStandalone className="panel-body" spec={spec} measureWarmup onState={setState} onComplete={onComplete} />
+      )}
     </WorkspacePane>
   );
 }

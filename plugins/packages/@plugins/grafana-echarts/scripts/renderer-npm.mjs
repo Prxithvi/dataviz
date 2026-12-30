@@ -18,8 +18,18 @@ for (const file of [LICENSE_FILE, `${BUNDLE_FILE}.LICENSE.txt`, ...artifacts, TY
 }
 copyFileSync('docs/renderer-npm.md', join(out, 'README.md'));
 
-await build({ entryPoints: ['scripts/react/react.jsx'], outdir: out, format: 'esm', jsx: 'automatic' });
-copyFileSync('scripts/react/react.d.ts', join(out, 'react.d.ts'));
+const reactEntries = ['react', 'standalone-react'];
+await build({
+  entryPoints: reactEntries.map((name) => `scripts/react/${name}.jsx`),
+  outdir: out,
+  format: 'esm',
+  jsx: 'automatic',
+  bundle: true,
+  packages: 'external',
+});
+for (const name of reactEntries) {
+  copyFileSync(`scripts/react/${name}.d.ts`, join(out, `${name}.d.ts`));
+}
 const types = join(out, TYPES_FILE);
 writeFileSync(
   types,
@@ -49,6 +59,7 @@ const pkg = {
     ...Object.fromEntries(artifacts.map((file) => [`./artifacts/${file}`, `./${file}`])),
     '.': { types: './renderer.d.ts', import: './renderer.js' },
     './react': { types: './react.d.ts', import: './react.js' },
+    './standalone/react': { types: './standalone-react.d.ts', import: './standalone-react.js' },
     './standalone': { types: './renderer.d.ts', import: './standalone.js' },
   },
   peerDependencies,
