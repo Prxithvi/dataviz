@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import React, { StrictMode } from 'react';
-import { VizPanel } from '../../scripts/react/react';
+import { Viz } from '../../scripts/react/react';
 
 const mockRender = jest.fn();
 jest.mock('@grafana/viz-renderer/standalone', () => ({ render: (...args: unknown[]) => mockRender(...args) }), {
@@ -15,7 +15,7 @@ it('releases Strict Mode mounts and updates the surviving handle with the latest
   const latest = jest.fn();
   const panel = (spec: number, onComplete = latest) => (
     <StrictMode>
-      <VizPanel spec={spec} onComplete={onComplete} />
+      <Viz spec={spec} onComplete={onComplete} />
     </StrictMode>
   );
   const { rerender, unmount } = render(panel(1, initial));

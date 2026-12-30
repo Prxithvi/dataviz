@@ -7,7 +7,7 @@ export interface RenderCompletion {
   warmupMs?: number;
 }
 
-export interface VizPanelProps {
+export interface VizProps {
   spec: unknown;
   className?: string;
   style?: CSSProperties;
@@ -16,4 +16,4 @@ export interface VizPanelProps {
   measureWarmup?: boolean;
 }
 
-export declare function VizPanel(props: VizPanelProps): ReactElement;
+export declare function Viz(props: VizProps): ReactElement;

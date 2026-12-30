@@ -129,18 +129,18 @@ Calling `initializeECharts` again can add native modules. ECharts deduplicates n
 
 Registration rejects conflicting revisions and recursive calls. A failed early hook or native installation requires a fresh runtime. A failed late hook prevents retrying that extension on the same core.
 
-## Embed a panel in React
+## Embed a visualization in React
 
 Install React and React DOM matching the package peer versions. The React entry
 uses the standalone renderer internally. Importing standalone directly requires
 no host React installation.
 
 ```tsx
-import { VizPanel, type RenderCompletion } from '@grafana/viz-renderer/react';
+import { Viz, type RenderCompletion } from '@grafana/viz-renderer/react';
 
 function Preview({ spec }: { spec: unknown }) {
   return (
-    <VizPanel
+    <Viz
       spec={spec}
       style={{ height: 360 }}
       onState={(state) => console.log(state.state)}

@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { render } from '@grafana/viz-renderer/standalone';
 
-export function VizPanel({ spec, className, style, onState, onComplete, measureWarmup = false }) {
+export function Viz({ spec, className, style, onState, onComplete, measureWarmup = false }) {
   const element = useRef(null);
   const handle = useRef(null);
   const callbacks = useRef(null);
