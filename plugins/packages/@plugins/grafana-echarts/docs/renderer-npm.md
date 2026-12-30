@@ -128,3 +128,18 @@ Pass an array of extensions as the third argument to install them during initial
 Calling `initializeECharts` again can add native modules. ECharts deduplicates native installers by reference. Extensions use a stable `id` and a numeric `revision` per core. Repeating the same pair is safe across bundles. Change the revision when the registration becomes incompatible.
 
 Registration rejects conflicting revisions and recursive calls. A failed early hook or native installation requires a fresh runtime. A failed late hook prevents retrying that extension on the same core.
+
+## Measure a render or update
+
+Set `onComplete({ state, ms, warmupMs })` in the render options. The renderer calls it once for the initial
+render and each explicit update, even if the state did not change. Read `state.state` for `ready`,
+`no-data`, or `error`. Resize and interaction redraws do not start measurements. A newer request, a
+table view switch, or destruction cancels a pending measurement.
+
+The elapsed time starts at the request and ends at the terminal state signal, before callback delivery.
+It includes preparation and React scheduling. It does not guarantee browser paint or animation completion.
+
+With `measureWarmup: true` and `onComplete`, the renderer repeats the first successful draw of each
+adapter variant in the renderer bundle. The first duration is `warmupMs`. The repeat duration is `ms`.
+Only a successful repeat marks the variant warm. Otherwise the next request can retry.
+By default the renderer draws once and reports only `ms`.

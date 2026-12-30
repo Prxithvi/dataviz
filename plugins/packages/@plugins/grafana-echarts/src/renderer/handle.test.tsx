@@ -44,3 +44,50 @@ describe('RenderHandle', () => {
     expect(el.hasAttribute('data-viz-state')).toBe(false);
   });
 });
+
+it('drops queued completions after update and destroy', async () => {
+  const onComplete = jest.fn();
+  const spec = fixtureSpec('smoke-timeseries');
+  const handle = render(document.createElement('div'), spec, { onComplete });
+  await act(async () => handle.update(spec));
+  view.onReady();
+  act(() => handle.update(spec));
+  await Promise.resolve();
+  expect(onComplete).not.toHaveBeenCalled();
+  view.onReady();
+  act(() => handle.destroy());
+  await Promise.resolve();
+  expect(onComplete).not.toHaveBeenCalled();
+});
+
+it('retries warm-up after a failed repeat and measures each variant once', async () => {
+  const onComplete = jest.fn();
+  const spec = fixtureSpec('smoke-timeseries');
+  const handle = render(document.createElement('div'), spec, { onComplete, measureWarmup: true });
+  const ready = () =>
+    act(async () => {
+      view.onReady();
+    });
+  await act(async () => handle.update(spec));
+  await ready();
+  expect(onComplete).not.toHaveBeenCalled();
+  view.onPanelError('Invalid data');
+  await Promise.resolve();
+  expect(onComplete.mock.calls[0][0].state.state).toBe('error');
+  const bar = { ...spec, panel: { type: 'grafana-echartscartesian-panel', options: { seriesType: 'bar' } } };
+  for (const next of [spec, bar]) {
+    act(() => handle.update(next));
+    await ready();
+    await ready();
+    expect(onComplete.mock.lastCall[0]).toMatchObject({
+      state: { state: 'ready' },
+      warmupMs: expect.any(Number),
+      ms: expect.any(Number),
+    });
+  }
+  act(() => handle.update(spec));
+  await ready();
+  expect(onComplete).toHaveBeenCalledTimes(4);
+  expect(onComplete.mock.lastCall[0].warmupMs).toBeUndefined();
+  act(() => handle.destroy());
+});

@@ -1,6 +1,7 @@
 // The Renderer of the viz contract: an ES module that draws a viz spec into an element (`renderer.1`).
 // The contract is the `@grafana/viz-contract` package. The API shape is its `renderer-api.d.ts`.
-import { type OptionalControl, type RenderHandle, type RenderOptions } from '@grafana/viz-contract/renderer-api';
+import type { RenderOptions } from './options';
+import { type OptionalControl, type RenderHandle } from '@grafana/viz-contract/renderer-api';
 import { ADAPTERS, TABLE_VIEW } from './adapters';
 import { createRenderer } from './handle';
 import { SUPPORTED_SPEC_VERSIONS } from './parseSpec';

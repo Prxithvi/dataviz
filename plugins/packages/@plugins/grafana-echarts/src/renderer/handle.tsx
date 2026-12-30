@@ -2,12 +2,13 @@
 // (`renderer.2` to `renderer.5`, `renderer.10`, `renderer.34` to `renderer.37`, `state.1` to `state.13`,
 // `refresh.1` to `refresh.7`, `refresh.13`, `refresh.15`).
 // https://react.dev/reference/react-dom/client/createRoot
+import type { RenderOptions } from './options';
 import { type AbsoluteTimeRange, type TimeRange } from '@grafana/data';
 import {
   type ChartImage,
   type RenderError,
   type RenderHandle,
-  type RenderOptions,
+  type RenderState,
 } from '@grafana/viz-contract/renderer-api';
 import { zoomOutTimeRange } from 'lib/grafana/time/zoomOut';
 import React from 'react';
@@ -38,6 +39,9 @@ const newSignals = (): DrawSignals => ({ drawn: false, panelError: null, renderE
 /** The Renderer of each element, so a second `render` into the same element removes the first one. */
 const renderers = new WeakMap<HTMLElement, Renderer>();
 
+// Lazy modules stay loaded across handle replacements in the same renderer bundle.
+const warmed = new WeakMap<Adapter, Set<string>>();
+
 class Renderer {
   private readonly root: Root;
   private readonly reporter: StateReporter;
@@ -61,6 +65,7 @@ class Renderer {
   private destroyed = false;
   /** The count of `update` calls, so `toImage` can see an `update` that came before its promise settles. */
   private updates = 0;
+  private pending?: { start: number; warmupMs?: number; state?: RenderState };
   /** `toolbarStart`, if it is an element (`renderer.85`). */
   private readonly toolbarStart: HTMLElement | undefined;
   /** `toolbarEnd`, if it is an element and not `toolbarStart`, in it, or around it (`renderer.114`, `renderer.115`). */
@@ -91,10 +96,11 @@ class Renderer {
   }
 
   /** `renderer.4`: draws a viz spec into the same root, with new signals. */
-  update(spec: unknown): void {
+  update(spec: unknown, start = performance.now()): void {
     if (this.destroyed) {
       return;
     }
+    this.pending = this.options?.onComplete ? { start } : undefined;
     this.reporter.rendering();
     this.updates++;
     this.signals = newSignals();
@@ -227,6 +233,44 @@ class Renderer {
     }
   };
 
+  private finish(state: RenderState): void {
+    this.reporter.report(state);
+    const pending = this.pending;
+    const complete = this.options?.onComplete;
+    if (!pending || !complete) {
+      return;
+    }
+    // A panel error can replace ready in the same commit.
+    pending.state = state;
+    const ms = performance.now() - pending.start;
+    queueMicrotask(() => {
+      if (this.destroyed || this.pending !== pending || pending.state !== state) {
+        return;
+      }
+      const prepared = this.prepared;
+      if (this.options?.measureWarmup && state.state === 'ready' && prepared?.kind === 'chart') {
+        const { adapter, variant = '' } = prepared;
+        const variants = warmed.get(adapter) ?? new Set<string>();
+        if (!variants.has(variant) && pending.warmupMs === undefined) {
+          this.pending = { start: performance.now(), warmupMs: ms };
+          this.reporter.rendering();
+          this.signals = newSignals();
+          this.prepared = this.prepareSpec(this.spec);
+          this.draw();
+          return;
+        }
+        variants.add(variant);
+        warmed.set(adapter, variants);
+      }
+      this.pending = undefined;
+      try {
+        complete({ state: structuredClone(state), ms, warmupMs: pending.warmupMs });
+      } catch (error) {
+        console.error(LOG_PREFIX, error);
+      }
+    });
+  }
+
   /** `state.5`: a render error replaces each other state, and a panel error replaces the state of the chart. */
   private report(): void {
     const prepared = this.prepared;
@@ -235,12 +279,12 @@ class Renderer {
     }
     const { drawn, panelError, renderError } = this.signals;
     if (renderError) {
-      this.reporter.report(computeState({ kind: 'error', error: renderError }));
+      this.finish(computeState({ kind: 'error', error: renderError }));
     } else if (panelError !== null) {
       const error = { code: 'panel-error', message: errorMessage('panel-error', { 'panel message': panelError }) };
-      this.reporter.report(computeState({ kind: 'panel-error', error, notices: prepared.notices }));
+      this.finish(computeState({ kind: 'panel-error', error, notices: prepared.notices }));
     } else if (drawn) {
-      this.reporter.report(computeState({ kind: 'drawn', notices: prepared.notices }));
+      this.finish(computeState({ kind: 'drawn', notices: prepared.notices }));
     }
   }
 
@@ -252,9 +296,9 @@ class Renderer {
       return;
     }
     if (prepared.kind === 'error') {
-      this.reporter.report(computeState({ kind: 'error', error: prepared.error }));
+      this.finish(computeState({ kind: 'error', error: prepared.error }));
     } else if (prepared.kind === 'no-data') {
-      this.reporter.report(computeState({ kind: 'no-data', notices: prepared.notices }));
+      this.finish(computeState({ kind: 'no-data', notices: prepared.notices }));
     }
   };
 
@@ -279,6 +323,7 @@ class Renderer {
     if (this.destroyed || this.spec === undefined) {
       return;
     }
+    this.pending = undefined;
     this.showsTable = on;
     // The module of the new view can still load, so `toImage` must not see the state of the old view.
     this.reporter.rendering();
@@ -451,10 +496,11 @@ export function createRenderer(
   adapters: Record<string, Adapter>,
   tableView?: Adapter
 ): RenderHandle {
+  const start = performance.now();
   renderers.get(el)?.destroy();
   const renderer = new Renderer(el, options, adapters, tableView);
   renderers.set(el, renderer);
-  renderer.update(spec);
+  renderer.update(spec, start);
   return {
     update: (next) => renderer.update(next),
     setRefreshed: (id, ok, error) => renderer.setRefreshed(id, ok, error),

@@ -22,7 +22,7 @@ export type Prepared = {
 } & (
   | { kind: 'error'; error: RenderError }
   | { kind: 'no-data'; notices: Notice[]; noValue?: string }
-  | { kind: 'chart'; props: SpecPanelProps; notices: Notice[]; panelName: string; adapter: Adapter }
+  | { kind: 'chart'; props: SpecPanelProps; notices: Notice[]; panelName: string; variant?: string; adapter: Adapter }
 );
 
 /**
@@ -66,7 +66,7 @@ export function prepare(
     if (hasNoRows(props.data.series)) {
       return { ...base, kind: 'no-data', notices, noValue: props.fieldConfig.defaults.noValue };
     }
-    return { ...base, kind: 'chart', props, notices, panelName, adapter };
+    return { ...base, kind: 'chart', props, notices, panelName, variant: panel.variant, adapter };
   } catch (error) {
     // `state.6`: the raw message goes to the console only.
     console.error(LOG_PREFIX, error);

@@ -1,4 +1,4 @@
-import { type RenderHandle, type RenderOptions, type RenderState } from '@grafana/viz-contract/renderer-api';
+import { type RenderHandle, type RenderState } from '@grafana/viz-contract/renderer-api';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { getInstanceByDom } from 'lib/echarts/echarts';
@@ -8,6 +8,7 @@ import { fixtureSets, fixtureSpec } from 'test/rendererFixtures';
 import { dragXAxis } from 'test/xAxisDrag';
 import { dragYAxis } from 'test/yAxisDrag';
 import { render } from './index';
+import type { RenderOptions } from './options';
 import { TITLE_HEIGHT_PX, TOOLBAR_HEIGHT_PX } from './layout';
 import { FIRST_SHRINK } from './ToolbarSlot';
 
@@ -846,4 +847,21 @@ describe('the place in the toolbar', () => {
     expect(endOf(drawn!.el)).toBeNull();
     expect(consoleError).toHaveBeenCalledWith('grafana-viz:', expect.any(TypeError));
   });
+});
+
+it('completes each request once and skips resize while onState deduplicates ready', async () => {
+  const onComplete = jest.fn();
+  const spec = fixtureSpec('smoke-timeseries');
+  const { el, states, handle } = draw(spec, { onComplete });
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+  el.style.width = '720px';
+  resize();
+  act(() => handle.update(spec));
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(2));
+  act(() => handle.update(fixtureSpec('no-data')));
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(3));
+  act(() => handle.update(null));
+  await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(4));
+  expect(onComplete.mock.calls.map(([result]) => result.state.state)).toEqual(['ready', 'ready', 'no-data', 'error']);
+  expect(states.map((state) => state.state)).toEqual(['ready', 'no-data', 'error']);
 });

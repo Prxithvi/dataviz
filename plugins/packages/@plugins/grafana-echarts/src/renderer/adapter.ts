@@ -59,6 +59,8 @@ export interface PrepareInput {
 
 /** What `Adapter.prepare` replaces. A property that is not set does not change. */
 export interface PrepareOutput extends Partial<Pick<PanelProps, 'fieldConfig' | 'onFieldConfigChange'>> {
+  /** Draws with the same variant share initialization within this adapter. */
+  variant?: string;
   options?: object;
   series?: DataFrame[];
   /** The notices of the adapter. They show after the notices of the Renderer, and before the notices of the viz spec. */

@@ -16,6 +16,12 @@ const artifacts = [ICONS_FILE, CHART_OPTIONS_FILE, MANIFEST_FILE, PANEL_SPECS_FI
 for (const file of [LICENSE_FILE, `${BUNDLE_FILE}.LICENSE.txt`, ...artifacts, TYPES_FILE]) {
   copyFileSync(join(DIST_DIR, file), join(out, file));
 }
+const timing = readFileSync('src/renderer/timing.d.ts', 'utf8');
+writeFileSync(
+  join(out, TYPES_FILE),
+  `\n${timing}\nexport interface RenderOptions extends TimingOptions<RenderState> {}\n`,
+  { flag: 'a' }
+);
 copyFileSync('docs/renderer-npm.md', join(out, 'README.md'));
 
 const pkg = {
