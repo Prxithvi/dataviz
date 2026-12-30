@@ -12,6 +12,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "paths": {
+      "@grafana/viz-renderer/react": ["./.renderer/react.d.ts", "../../@plugins/grafana-echarts/scripts/react/react.d.ts"],
       // Before the local npm tarball exists, use the same declarations from the contract.
       "@grafana/viz-renderer/standalone": [
         "./.renderer/renderer.d.ts",

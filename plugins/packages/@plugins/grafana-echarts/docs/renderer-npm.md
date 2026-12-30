@@ -128,3 +128,41 @@ Pass an array of extensions as the third argument to install them during initial
 Calling `initializeECharts` again can add native modules. ECharts deduplicates native installers by reference. Extensions use a stable `id` and a numeric `revision` per core. Repeating the same pair is safe across bundles. Change the revision when the registration becomes incompatible.
 
 Registration rejects conflicting revisions and recursive calls. A failed early hook or native installation requires a fresh runtime. A failed late hook prevents retrying that extension on the same core.
+
+## Embed a panel in React
+
+Install React and React DOM matching the package peer versions. The React entry
+uses the standalone renderer internally. Importing standalone directly requires
+no host React installation.
+
+```tsx
+import { VizPanel, type RenderCompletion } from '@grafana/viz-renderer/react';
+
+function Preview({ spec }: { spec: unknown }) {
+  return (
+    <VizPanel
+      spec={spec}
+      style={{ height: 360 }}
+      onState={(state) => console.log(state.state)}
+      onComplete={({ ms, state }: RenderCompletion) => console.log(state.state, ms)}
+    />
+  );
+}
+```
+
+Pass a new spec object to update the mounted panel. Keep its identity stable
+between edits. The component forwards `className` and `style` to its container
+and destroys the renderer on unmount. Callback changes alone do not redraw.
+
+Both imperative entries also accept these options in the third argument to `render`.
+
+- `onState` reports changes to state, errors or notices.
+- `onComplete` receives one result per completed initial draw or explicit update,
+  including repeated ready states, errors and no-data results. Superseded and
+  destroyed requests are dropped. Resizes and interactions do not start requests.
+  `ms` measures elapsed time from update through the first final renderer signal,
+  including preparation and scheduling. Animations can still be running.
+- `measureWarmup` defaults to false. Enable it with a completion callback to
+  repeat the first successful draw of each visualization variant in this renderer
+  module. The result gives the first duration in `warmupMs` and the second in
+  `ms`. Changing this flag remounts the renderer in React.

@@ -18,6 +18,20 @@ for (const file of [LICENSE_FILE, `${BUNDLE_FILE}.LICENSE.txt`, ...artifacts, TY
 }
 copyFileSync('docs/renderer-npm.md', join(out, 'README.md'));
 
+await build({ entryPoints: ['scripts/react/react.jsx'], outdir: out, format: 'esm', jsx: 'automatic' });
+copyFileSync('scripts/react/react.d.ts', join(out, 'react.d.ts'));
+const types = join(out, TYPES_FILE);
+writeFileSync(
+  types,
+  readFileSync(types, 'utf8') +
+    `
+export interface RenderOptions {
+  measureWarmup?: boolean;
+  onComplete?: (result: { state: RenderState; ms: number; warmupMs?: number }) => void;
+}
+`
+);
+
 const pkg = {
   name: '@grafana/viz-renderer',
   version,
@@ -34,6 +48,7 @@ const pkg = {
     './echarts/defaults': { types: './echarts/shared.d.ts', import: './echarts/shared.js' },
     ...Object.fromEntries(artifacts.map((file) => [`./artifacts/${file}`, `./${file}`])),
     '.': { types: './renderer.d.ts', import: './renderer.js' },
+    './react': { types: './react.d.ts', import: './react.js' },
     './standalone': { types: './renderer.d.ts', import: './standalone.js' },
   },
   peerDependencies,

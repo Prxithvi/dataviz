@@ -228,3 +228,19 @@ test('resize panes, restore sizes on reload and reset with double-click', async 
   await expect(page.locator('[data-viz-state]')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('invalid edits retain the chart and a valid edit recovers from a renderer error', async ({ page }) => {
+  const edit = async (doc: string) => {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(doc);
+  };
+  await edit('{');
+  await expect(page.getByRole('status')).toHaveText('Last valid preview');
+  await expect(page.locator('[data-viz-state]')).toHaveAttribute('data-viz-state', 'ready');
+  await edit(JSON.stringify({ specVersion: 1, panel: { type: 'unknown-panel' } }));
+  await expect(page.locator('[data-viz-state]')).toHaveAttribute('data-viz-state', 'error');
+  await edit(JSON.stringify({ specVersion: 1, panel: { type: 'grafana-echartscartesian-panel' } }));
+  await ready(page);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

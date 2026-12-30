@@ -24,6 +24,31 @@ jest.mock('./RendererView', () => ({
 }));
 
 describe('RenderHandle', () => {
+  it('completes each requested draw once and drops superseded or destroyed requests', async () => {
+    const spec = fixtureSpec('smoke-timeseries');
+    const onComplete = jest.fn();
+    const onState = jest.fn();
+    let handle!: ReturnType<typeof render>;
+    act(() => {
+      handle = render(document.createElement('div'), spec, { onComplete, onState });
+    });
+    view.onReady();
+    view.onReady();
+    await Promise.resolve();
+    act(() => handle.update(spec));
+    view.onReady();
+    act(() => handle.update(spec));
+    view.onReady();
+    await Promise.resolve();
+    expect(onState).toHaveBeenCalledTimes(1);
+    expect(onComplete.mock.calls.map(([result]) => result.state.state)).toEqual(['ready', 'ready']);
+    act(() => handle.update(spec));
+    view.onReady();
+    act(() => handle.destroy());
+    await Promise.resolve();
+    expect(onComplete).toHaveBeenCalledTimes(2);
+  });
+
   // contract-rule: renderer.5
   it('does not call onState on destroy after a chart drew and then got a panel error', async () => {
     const onState = jest.fn();

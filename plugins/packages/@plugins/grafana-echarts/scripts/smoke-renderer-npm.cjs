@@ -38,6 +38,15 @@ async function smoke(dir) {
     consumer,
     `
     import { render } from '@grafana/viz-renderer';
+    import { createElement } from 'react';
+    import { VizPanel, type VizPanelProps } from '@grafana/viz-renderer/react';
+    const props: VizPanelProps = {
+      spec: {},
+      measureWarmup: true,
+      onState: state => console.log(state.state),
+      onComplete: ({ state, ms, warmupMs }) => console.log(state.state, ms, warmupMs),
+    };
+    createElement(VizPanel, props);
     import { render as standalone } from '@grafana/viz-renderer/standalone';
     import { initializeECharts } from '@grafana/viz-renderer/runtime';
     import { registerHeatmapCellsShape } from '@grafana/viz-renderer/echarts';

@@ -1,4 +1,8 @@
+import { useState } from 'react';
+
 import { Box, Text } from '@grafana/ui';
+import { VizPanel } from '@grafana/viz-renderer/react';
+import type { RenderState } from '@grafana/viz-renderer/standalone';
 
 import type { Example as Scenario } from '../examples/catalog.ts';
 import { usePreview } from '../hooks/usePreview.ts';
@@ -18,7 +22,8 @@ export function PanelPreview({
   scenario: Scenario;
   replaced: boolean;
 }) {
-  const { chart, state, timing, problem, description } = usePreview(doc, data);
+  const [state, setState] = useState<RenderState>();
+  const { spec, onComplete, timing, problem, description } = usePreview(doc, data);
   const renderMs = timing?.ms;
   const message = problem || state?.error?.message;
   const warmup = timing?.warmupMs === undefined ? '' : ` (${timing.warmupMs.toFixed(1)} ms warm-up)`;
@@ -44,7 +49,7 @@ export function PanelPreview({
           <Text color="error">{message}</Text>
         </Box>
       )}
-      <div className="panel-body" ref={chart} />
+      {spec && <VizPanel className="panel-body" spec={spec} measureWarmup onState={setState} onComplete={onComplete} />}
     </WorkspacePane>
   );
 }

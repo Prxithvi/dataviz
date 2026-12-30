@@ -7,7 +7,8 @@ import {
   type ChartImage,
   type RenderError,
   type RenderHandle,
-  type RenderOptions,
+  type RenderOptions as ContractOptions,
+  type RenderState,
 } from '@grafana/viz-contract/renderer-api';
 import { zoomOutTimeRange } from 'lib/grafana/time/zoomOut';
 import React from 'react';
@@ -17,6 +18,7 @@ import { AnnotateController } from './annotate';
 import { computeState } from './computeState';
 import { LOG_PREFIX } from './log';
 import { errorMessage } from './messages';
+import { isObject } from './parseSpec';
 import { type Prepared, prepare } from './prepare';
 import { type RefreshCause, RefreshController } from './refresh';
 import { DEFAULT_HEIGHT_PX } from './registry';
@@ -25,6 +27,13 @@ import { StateReporter } from './stateReporter';
 import { toAbsoluteTimeRange, toTimeRangeRequest } from './timeRangeRequest';
 import { toImage } from './toImage';
 import { toTimeRange } from './toPanelData';
+
+export interface RenderOptions extends ContractOptions {
+  measureWarmup?: boolean;
+  onComplete?: (result: { state: RenderState; ms: number; warmupMs?: number }) => void;
+}
+
+const warmed = new Set<string>();
 
 /** The signals of the draw of one viz spec. `update` starts new signals. */
 interface DrawSignals {
@@ -90,12 +99,49 @@ class Renderer {
     this.resizeObserver?.observe(el);
   }
 
+  private started?: number;
+  private warmupMs?: number;
+
+  private finish(state: RenderState): void {
+    this.reporter.report(state);
+    const complete = this.options?.onComplete;
+    if (!complete || this.started === undefined) {
+      return;
+    }
+    const ms = performance.now() - this.started;
+    this.started = undefined;
+    const request = this.updates;
+    queueMicrotask(() => {
+      if (this.destroyed || request !== this.updates) {
+        return;
+      }
+      if (this.options?.measureWarmup && state.state === 'ready' && this.prepared?.kind === 'chart') {
+        const { panelName, props } = this.prepared;
+        const { seriesType, pieType, heatmapLayout, streamChartType } = isObject(props.options) ? props.options : {};
+        const key = JSON.stringify([panelName, seriesType, pieType, heatmapLayout, streamChartType]);
+        if (this.warmupMs === undefined && !warmed.has(key)) {
+          this.update(this.spec);
+          this.warmupMs = ms;
+          return;
+        }
+        warmed.add(key);
+      }
+      try {
+        complete({ state: structuredClone(state), ms, warmupMs: this.warmupMs });
+      } catch (error) {
+        console.error(LOG_PREFIX, error);
+      }
+    });
+  }
+
   /** `renderer.4`: draws a viz spec into the same root, with new signals. */
   update(spec: unknown): void {
     if (this.destroyed) {
       return;
     }
     this.reporter.rendering();
+    this.started = this.options?.onComplete ? performance.now() : undefined;
+    this.warmupMs = undefined;
     this.updates++;
     this.signals = newSignals();
     this.spec = spec;
@@ -235,12 +281,12 @@ class Renderer {
     }
     const { drawn, panelError, renderError } = this.signals;
     if (renderError) {
-      this.reporter.report(computeState({ kind: 'error', error: renderError }));
+      this.finish(computeState({ kind: 'error', error: renderError }));
     } else if (panelError !== null) {
       const error = { code: 'panel-error', message: errorMessage('panel-error', { 'panel message': panelError }) };
-      this.reporter.report(computeState({ kind: 'panel-error', error, notices: prepared.notices }));
+      this.finish(computeState({ kind: 'panel-error', error, notices: prepared.notices }));
     } else if (drawn) {
-      this.reporter.report(computeState({ kind: 'drawn', notices: prepared.notices }));
+      this.finish(computeState({ kind: 'drawn', notices: prepared.notices }));
     }
   }
 
@@ -252,9 +298,9 @@ class Renderer {
       return;
     }
     if (prepared.kind === 'error') {
-      this.reporter.report(computeState({ kind: 'error', error: prepared.error }));
+      this.finish(computeState({ kind: 'error', error: prepared.error }));
     } else if (prepared.kind === 'no-data') {
-      this.reporter.report(computeState({ kind: 'no-data', notices: prepared.notices }));
+      this.finish(computeState({ kind: 'no-data', notices: prepared.notices }));
     }
   };
 
