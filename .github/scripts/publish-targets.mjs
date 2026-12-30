@@ -16,7 +16,8 @@ const names = new Set();
 for (const target of targets) {
   if (ids.has(target.id)) fail(`Duplicate target: ${target.id}`);
   ids.add(target.id);
-  if (!target.publish) continue;
+  if (target.publish === undefined) continue;
+  if (!target.publish || typeof target.publish !== 'object' || Array.isArray(target.publish)) fail(`${target.id}: invalid publish policy`);
   const policy = target.publish;
   const known = ['name', 'directory', 'environments', 'automatic', 'provisioned'];
   if (Object.keys(policy).some((key) => !known.includes(key))) fail(`${target.id}: unknown publish field`);
@@ -38,8 +39,10 @@ for (const target of targets) {
   // Discovery has already checked each source manifest and distribution identity.
   result.push({ ...target, publish: { ...policy, directory } });
 }
-const components = readdirSync('.').filter((name) => /^release-please-config(?:\.[a-z0-9-]+)?\.json$/.test(name))
-  .flatMap((name) => Object.values(readJson(name).packages).map((entry) => entry.component));
+// In the release job only components in the configured release runs can trigger publishing.
+// Local checks and PR CI inspect all repository configs.
+const configs = process.env.CONFIG?.trim().split(/\s+/) ?? readdirSync('.').filter((name) => /^release-please-config(?:\.[a-z0-9-]+)?\.json$/.test(name));
+const components = configs.flatMap((name) => Object.values(readJson(name).packages).map((entry) => entry.component));
 if (new Set(components).size !== components.length) fail('Duplicate release components');
 for (const target of result.filter((entry) => entry.publish.automatic)) {
   if (!components.includes(target.id)) fail(`${target.id}: automatic publishing requires a release configuration`);

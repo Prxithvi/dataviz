@@ -4,6 +4,7 @@ import {
   dateTime,
   type DataFrame,
   FieldType,
+  getFieldDisplayName,
   type TimeRange,
   toDataFrame,
   type ValueFormatter,
@@ -22,6 +23,7 @@ import {
   multiValueCartesianToEChartsOption,
   rawBoxplotStats,
   resolveMultiValueSeriesType,
+  resolveMultiValueSources,
 } from 'lib/echarts/converters/multiValueCartesian';
 import { type PanelOptions } from 'types';
 
@@ -152,17 +154,303 @@ describe('multiValueCartesianToEChartsOption', () => {
       expect(result!.series[0].data).toHaveLength(2);
     });
 
-    it('returns null when an OHLC field is missing', () => {
-      const frame = toDataFrame({
-        fields: [
-          { name: 'time', type: FieldType.time, values: [0] },
-          { name: 'open', type: FieldType.number, values: [10] },
-          { name: 'high', type: FieldType.number, values: [20] },
-          { name: 'low', type: FieldType.number, values: [5] },
-        ],
-      });
+    it('returns null when there is no number field', () => {
+      const frame = toDataFrame({ fields: [{ name: 'time', type: FieldType.time, values: [0] }] });
 
       expect(run([frame], 'candlestick')).toBeNull();
+    });
+
+    describe('field mapping (#488)', () => {
+      const frameOf = (fields: Record<string, number[]>, name?: string): DataFrame =>
+        toDataFrame({
+          name,
+          fields: [
+            { name: 'time', type: FieldType.time, values: [0, 30_000, 60_000] },
+            ...Object.entries(fields).map(([field, values]) => ({ name: field, type: FieldType.number, values })),
+          ],
+        });
+      const contextOf = (frames: DataFrame[], fields?: PanelOptions['fields']) => {
+        const ctx = makeContext(frames, 'candlestick');
+        return { ...ctx, options: { ...ctx.options, fields } };
+      };
+      /** The candles, each `[open, close, low, high]`. */
+      const candles = (frames: DataFrame[], fields?: PanelOptions['fields']) =>
+        [multiValueCartesianToEChartsOption(contextOf(frames, fields))?.series ?? []].flat()[0]?.data;
+
+      it.each([
+        ['o', 'h', 'l', 'c'],
+        ['O', 'Max', 'MIN', 'C'],
+      ])('finds the fields with the default names %s, %s, %s and %s', (open, high, low, close) => {
+        const frame = frameOf({ [low]: [1, 2, 3], [close]: [6, 7, 8], [high]: [9, 9, 9], [open]: [4, 5, 6] });
+        expect(candles([frame])).toEqual([
+          [4, 6, 1, 9],
+          [5, 7, 2, 9],
+          [6, 8, 3, 9],
+        ]);
+      });
+
+      it('uses high before max, also when max is the first field', () => {
+        const frame = frameOf({
+          max: [99, 99, 99],
+          open: [1, 1, 1],
+          high: [3, 3, 3],
+          low: [0, 0, 0],
+          close: [2, 2, 2],
+        });
+        expect(candles([frame])).toEqual(Array(3).fill([1, 2, 0, 3]));
+      });
+
+      it.each<{ name: string; fields: Record<string, number[]>; open: number[]; close: number[] }>([
+        // The last candle has no next open.
+        { name: 'open only', fields: { open: [1, 2, 3] }, open: [1, 2, 3], close: [2, 3, 3] },
+        // The first candle has no previous close.
+        { name: 'close only', fields: { close: [1, 2, 3] }, open: [1, 1, 2], close: [1, 2, 3] },
+        { name: 'no open and no close', fields: { a: [1, 2, 3], b: [7, 8, 9] }, open: [1, 2, 3], close: [2, 3, 3] },
+      ])('fills the missing values with $name, and high and low are the open field', ({ fields, open, close }) => {
+        expect(candles([frameOf(fields)])).toEqual(open.map((value, row) => [value, close[row], value, value]));
+      });
+
+      it('uses the selected fields before the default names, by field name or display name', () => {
+        const frame = frameOf({ open: [0, 0, 0], bid: [1, 1, 1], top: [4, 4, 4], low: [0, 0, 0], ask: [2, 2, 2] });
+        frame.fields[3].config.displayName = 'Top price';
+        expect(candles([frame], { open: 'bid', high: 'Top price', close: 'ask' })).toEqual(Array(3).fill([1, 2, 0, 4]));
+      });
+
+      it('uses the default name when the selected field is not in the data', () => {
+        expect(candles([ohlcFrame()], { open: 'gone' })).toEqual(candles([ohlcFrame()]));
+      });
+
+      it('finds a field of several queries by the display name that the field picker shows', () => {
+        const frames = [frameOf({ Value: [1, 1, 1] }, 'bid'), frameOf({ Value: [2, 2, 2] }, 'ask')];
+        expect(candles(frames, { open: 'ask', close: 'bid' })).toEqual(Array(3).fill([2, 1, 2, 2]));
+
+        const [btc, eth] = [frameOf({ price: [1, 1, 1] }, 'BTC'), frameOf({ price: [2, 2, 2] }, 'ETH')];
+        const picked = getFieldDisplayName(eth.fields[1], eth, [btc, eth]);
+        expect(picked).toBe('ETH price');
+        expect(candles([btc, eth], { open: picked, close: 'price' })).toEqual(Array(3).fill([2, 1, 2, 2]));
+      });
+
+      it('makes the next open from the drawn candles, not from the times of another query', () => {
+        const open = toDataFrame({
+          fields: [
+            { name: 'time', type: FieldType.time, values: [0, 60_000] },
+            { name: 'open', type: FieldType.number, values: [1, 2] },
+          ],
+        });
+        expect(candles([open, frameOf({ other: [7, 8, 9] })])).toEqual([
+          [1, 2, 1, 1],
+          [2, 2, 2, 2],
+        ]);
+      });
+
+      describe('with the newest row first', () => {
+        const newestFirst = (fields: Record<string, number[]>): DataFrame =>
+          toDataFrame({
+            fields: [
+              { name: 'time', type: FieldType.time, values: [60_000, 30_000, 0] },
+              ...Object.entries(fields).map(([field, values]) => ({ name: field, type: FieldType.number, values })),
+            ],
+          });
+
+        it.each<{ name: string; fields: Record<string, number[]>; expected: number[][] }>([
+          {
+            name: 'the next open',
+            fields: { open: [18, 19, 16] },
+            expected: [
+              [16, 19, 16, 16],
+              [19, 18, 19, 19],
+              [18, 18, 18, 18],
+            ],
+          },
+          {
+            name: 'the previous close',
+            fields: { close: [18, 19, 16] },
+            expected: [
+              [16, 16, 16, 16],
+              [16, 19, 16, 16],
+              [19, 18, 19, 19],
+            ],
+          },
+        ])('draws the candles in time order and fills $name', ({ fields, expected }) => {
+          const option = multiValueCartesianToEChartsOption(contextOf([newestFirst(fields)]));
+          expect(option?.categories).toEqual([0, 30_000, 60_000].map((time) => new Date(time).toISOString()));
+          expect([option?.series ?? []].flat()[0]?.data).toEqual(expected);
+        });
+
+        it('gives the link supplier the source row of the candle, also for a filled value', () => {
+          const frame = newestFirst({ open: [18, 19, 16] });
+          const getLinks = jest.fn().mockReturnValue([]);
+          frame.fields[1].getLinks = getLinks;
+          const [{ fields, rows }] = resolveMultiValueSources(contextOf([frame]));
+
+          for (const field of fields) {
+            field.getLinks!({ valueRowIndex: rows[0] });
+            expect(getLinks).toHaveBeenLastCalledWith({ valueRowIndex: 2 });
+          }
+        });
+
+        it('names the source row with high below low', () => {
+          const frame = newestFirst({ open: [1, 1, 1], high: [0, 2, 2], low: [1, 0, 0], close: [1, 1, 1] });
+          expect(getCandlestickDataIssue(contextOf([frame]))?.message).toBe(
+            CANDLESTICK_ISSUE_MESSAGES['high-below-low'](1)
+          );
+        });
+      });
+
+      it.each([
+        { key: 'open', data: 'close' },
+        { key: 'high', data: 'open' },
+        { key: 'low', data: 'open' },
+        { key: 'close', data: 'open' },
+      ])('gives an issue when the selected field for $key is not in the data and $data is', ({ key, data }) => {
+        const ctx = contextOf([frameOf({ [data]: [1, 2, 3] })], { [key]: 'gone' });
+        expect(getCandlestickDataIssue(ctx)?.message).toBe(
+          CANDLESTICK_ISSUE_MESSAGES['candlestick-fields-missing'](key)
+        );
+      });
+
+      it('uses the first number field as open when the selected open is not in the data and there is no close, as core', () => {
+        const ctx = contextOf([frameOf({ volume: [1, 2, 3] })], { open: 'gone' });
+        expect(getCandlestickDataIssue(ctx)).toBeUndefined();
+        expect(candles(ctx.frames, ctx.options.fields)).toEqual([
+          [1, 2, 1, 1],
+          [2, 3, 2, 2],
+          [3, 3, 3, 3],
+        ]);
+      });
+    });
+
+    describe('several frames (#481)', () => {
+      const part = (name: string, times: number[], fields: Record<string, number[]>): DataFrame =>
+        toDataFrame({
+          name,
+          fields: [
+            { name: 'time', type: FieldType.time, values: times },
+            ...Object.entries(fields).map(([field, values]) => ({ name: field, type: FieldType.number, values })),
+          ],
+        });
+
+      it('joins the fields of several queries on time into one candle series', () => {
+        const frames = [
+          part('A', [0, 60_000], { open: [10, 15], high: [20, 25] }),
+          part('B', [60_000, 120_000], { low: [12, 1], close: [22, 2] }),
+        ];
+        const range = timeRange(0, 120_000);
+        const result = run(frames, 'candlestick', range);
+
+        expect(result!.categories).toHaveLength(3);
+        expect(result!.series).toHaveLength(1);
+        // A time that one frame does not have gives a gap in the fields of that frame.
+        expect(result!.series[0]).toMatchObject({
+          name: 'A',
+          data: [
+            [10, null, null, 20],
+            [15, 22, 12, 25],
+            [null, 2, 1, null],
+          ],
+        });
+        expect(getCandlestickDataIssue(makeContext(frames, 'candlestick', range))).toBeUndefined();
+        expect(resolveMultiValueSources(makeContext(frames, 'candlestick', range))[0].rows).toEqual([0, 1, 2]);
+      });
+
+      it('leaves out a joined row without an OHLC value, so a query on another time grid adds no slot', () => {
+        const range = timeRange(0, 120_000);
+        const average = part('B', [0, 30_000, 60_000, 90_000, 120_000], { ma: [1, 2, 3, 4, 5] });
+        const result = run([ohlcFrame(), average], 'candlestick', range);
+
+        expect(result!.categories).toEqual(['1970-01-01T00:00:00.000Z', '1970-01-01T00:01:00.000Z']);
+        expect(result!.series[0]).toMatchObject({
+          data: [
+            [10, 18, 5, 20],
+            [15, 22, 12, 25],
+          ],
+        });
+      });
+
+      it('gives the link supplier of a field the row of its source frame', () => {
+        const a = part('A', [10, 20, 30], { open: [1, 2, 3], high: [1, 2, 3] });
+        const b = part('B', [0, 10, 20], { low: [1, 2, 3], close: [1, 2, 3] });
+        const getLinks = jest.fn().mockReturnValue([]);
+        a.fields[1].getLinks = getLinks;
+        b.fields[2].getLinks = getLinks;
+        // ECharts order: [open, close, low, high]. The joined rows are the times 0, 10, 20, 30.
+        const [open, close] = resolveMultiValueSources(makeContext([a, b], 'candlestick'))[0].fields;
+
+        open.getLinks!({ valueRowIndex: 1 });
+        expect(getLinks).toHaveBeenLastCalledWith({ valueRowIndex: 0 });
+        close.getLinks!({ valueRowIndex: 1 });
+        expect(getLinks).toHaveBeenLastCalledWith({ valueRowIndex: 1 });
+        // Frame B has no row at the time 30, so its supplier is not called.
+        getLinks.mockClear();
+        expect(close.getLinks!({ valueRowIndex: 3 })).toEqual([]);
+        expect(getLinks).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        // The join keeps the last row of a time that repeats: open is 101 at the time 10.
+        { other: [10, 20], joinedRow: 0, sourceRow: 1 },
+        // With the same times in the two frames, the join keeps each row.
+        { other: [10, 10, 20], joinedRow: 0, sourceRow: 0 },
+        { other: [10, 10, 20], joinedRow: 1, sourceRow: 1 },
+      ])('gives the link supplier the row that gave the value when a time repeats (%o)', (testCase) => {
+        const a = part('A', [10, 10, 20], { open: [100, 101, 102], high: [1, 2, 3] });
+        const b = part('B', testCase.other, { low: testCase.other, close: testCase.other });
+        const getLinks = jest.fn().mockReturnValue([]);
+        a.fields[1].getLinks = getLinks;
+        const [open] = resolveMultiValueSources(makeContext([a, b], 'candlestick'))[0].fields;
+
+        expect(open.values[testCase.joinedRow]).toBe(a.fields[1].values[testCase.sourceRow]);
+        open.getLinks!({ valueRowIndex: testCase.joinedRow });
+        expect(getLinks).toHaveBeenLastCalledWith({ valueRowIndex: testCase.sourceRow });
+      });
+
+      it('gives each candle of a time that repeats its own source row, also after the join sorts the rows', () => {
+        // The two frames have the same times, not in time order. The two rows of the time 10 have the same value.
+        const times = [20, 10, 10];
+        const a = part('A', times, { open: [102, 100, 100], high: [1, 2, 3] });
+        const b = part('B', times, { low: times, close: times });
+        // The link target is the source row, so the two rows of the time 10 have different targets.
+        a.fields[1].getLinks = (config) => [
+          { href: `/row/${config.valueRowIndex}`, title: '', target: '_self', origin: a.fields[1] },
+        ];
+        const [open] = resolveMultiValueSources(makeContext([a, b], 'candlestick'))[0].fields;
+
+        expect(open.values).toEqual([100, 100, 102]);
+        expect([0, 1, 2].map((row) => open.getLinks!({ valueRowIndex: row })[0].href)).toEqual([
+          '/row/1',
+          '/row/2',
+          '/row/0',
+        ]);
+      });
+
+      it('reads the one frame with a time field when a frame without a time field is first', () => {
+        const volume = toDataFrame({ fields: [{ name: 'volume', type: FieldType.number, values: [1, 2] }] });
+        const frames = [volume, ohlcFrame()];
+
+        expect(getCandlestickDataIssue(makeContext(frames, 'candlestick'))).toBeUndefined();
+        expect(run(frames, 'candlestick')!.series[0]).toMatchObject({
+          name: 'BTC',
+          data: [
+            [10, 18, 5, 20],
+            [15, 22, 12, 25],
+          ],
+        });
+        expect(resolveMultiValueSources(makeContext(frames, 'candlestick'))[0].rows).toEqual([0, 1]);
+      });
+
+      it('uses the fields of the first frame when two frames have full OHLC fields', () => {
+        const second = part('ETH', [0, 60_000], { open: [1, 1], high: [2, 2], low: [0, 0], close: [1, 1] });
+        const result = run([ohlcFrame(), second], 'candlestick');
+
+        expect(result!.series).toHaveLength(1);
+        expect(result!.series[0]).toMatchObject({
+          name: 'BTC',
+          data: [
+            [10, 18, 5, 20],
+            [15, 22, 12, 25],
+          ],
+        });
+      });
     });
 
     it('places the series on the configured zlevel', () => {
@@ -577,19 +865,14 @@ describe('getCandlestickDataIssue', () => {
   it.each([
     { name: 'no time field', frame: withoutTime, reason: 'candlestick-time-missing' },
     {
-      name: 'no open, high, low and close fields',
-      frame: ohlcFrame(['a', 'b', 'c', 'd']),
+      name: 'no number field',
+      frame: toDataFrame({ fields: [{ name: 'time', type: FieldType.time, values: [0] }] }),
       reason: 'candlestick-fields-missing',
     },
   ])('gives an issue for $name, also from the cartesian module', ({ frame, reason }) => {
     const ctx = makeContext([frame], 'candlestick');
     expect(getCandlestickDataIssue(ctx)?.reason).toBe(reason);
     expect(cartesianChartModule.getDataIssue?.(ctx)?.reason).toBe(reason);
-  });
-
-  it('names the first missing field', () => {
-    const issue = getCandlestickDataIssue(makeContext([ohlcFrame(['open', 'high', 'x', 'close'])], 'candlestick'));
-    expect(issue?.message).toBe(CANDLESTICK_ISSUE_MESSAGES['candlestick-fields-missing']('low'));
   });
 
   it('names the row with high below low', () => {

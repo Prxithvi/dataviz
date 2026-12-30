@@ -68,9 +68,12 @@ test('an independent workspace plugin can use its own package as the publishing 
 	writeJson(join(root, 'plugins/packages/@plugins/other/package.json'), { packageManager: 'pnpm@11.29.0', scripts: { lint: 'lint', typecheck: 'types', 'test:ci': 'test', build: 'build' } });
 	writeText(join(root, 'plugins/packages/@plugins/other/.nvmrc'), '24');
 	writeJson(join(root, 'plugins/packages/@plugins/other/src/plugin.json'), { id: 'other-panel' });
-	writeJson(join(root, 'release-please-config.json'), { packages: { 'plugins/packages/@plugins/other': { component: 'other-panel' } } });
+	writeJson(join(root, 'release-please-config.other.json'), { packages: { 'plugins/packages/@plugins/other': { component: 'other-panel' } } });
 	const target = { id: 'other-panel', dir: 'plugins/packages/@plugins/other', plugin_json: 'src/plugin.json', publish: { name: 'Other', directory: '.', environments: ['dev'], automatic: true, provisioned: false } };
-	const run = (input: unknown[]) => spawnSync('node', [script], { cwd: root, input: JSON.stringify(input), encoding: 'utf8' });
+	writeJson(join(root, 'release-please-config.json'), { packages: {} });
+	const run = (input: unknown[], config = 'release-please-config.json release-please-config.other.json') => spawnSync('node', [script], { cwd: root, env: { ...process.env, CONFIG: config }, input: JSON.stringify(input), encoding: 'utf8' });
+	assert.match(run([target], 'release-please-config.json').stderr, /automatic publishing requires a release configuration/);
+	assert.notEqual(run([{ ...target, publish: 0 }]).status, 0);
 	const result = run([target]);
 	assert.equal(result.status, 0, result.stderr);
 	assert.equal(JSON.parse(result.stdout)[0].publish.directory, 'plugins/packages/@plugins/other');
