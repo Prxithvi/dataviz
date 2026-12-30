@@ -82,6 +82,10 @@ Each profile has three labels:
 
 To compare two branches, build and record each one, then select both in the Branch list of the dashboard.
 
+To open the code of a function, click its frame, then click it again to pin the tooltip, and use the link. It opens the
+file on the selected branch on GitHub, so push the branch first. The line comes from the recording, so it can be wrong
+if the file changed after that.
+
 Read the results with these limits:
 
 - The profile covers the full page: Grafana, React and Playwright also use CPU time. To see only the chart, click its

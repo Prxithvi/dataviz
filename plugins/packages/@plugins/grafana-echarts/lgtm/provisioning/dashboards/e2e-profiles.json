@@ -130,10 +130,10 @@
       "id": 2,
       "type": "grafana-echartshierarchy-panel",
       "title": "$chart, $phase — $branch",
-      "description": "All profiles of the time range, added together. Select two branches to compare them. Click a frame to focus it.",
+      "description": "All profiles of the time range, added together. Select two branches to compare them. Click a frame to focus it. Click the focused frame to pin its tooltip, which links to the source on the branch: the file and line for a frame of the plugin, and the `src` directory for all other frames. The SQL expression makes the URL. The branch must be on GitHub, and the line is correct only if the file did not change after the recording.",
       "datasource": {
-        "type": "grafana-pyroscope-datasource",
-        "uid": "lgtm-pyroscope"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "gridPos": {
         "h": 22,
@@ -145,7 +145,16 @@
       "repeatDirection": "h",
       "maxPerRow": 2,
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "unit": "ns",
+          "links": [
+            {
+              "title": "Open the source on ${branch}",
+              "url": "${__data.fields.url}",
+              "targetBlank": true
+            }
+          ]
+        },
         "overrides": []
       },
       "options": {
@@ -171,7 +180,17 @@
           "profileTypeId": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
           "labelSelector": "{service_name=\"echarts-e2e\",chart=\"$chart\",phase=\"$phase\",branch=\"$branch\"}",
           "groupBy": [],
-          "maxNodes": 16384
+          "maxNodes": 16384,
+          "hide": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "__expr__",
+            "uid": "__expr__"
+          },
+          "type": "sql",
+          "expression": "SELECT\n  level,\n  value,\n  self,\n  label,\n  CASE\n    WHEN label LIKE '% lib/%' OR label LIKE '% modules/%' OR label LIKE '% editor/%' THEN CONCAT('https://github.com/grafana/dataviz/blob/$branch/plugins/packages/@plugins/grafana-echarts/src/', REPLACE(SUBSTRING_INDEX(label, ' ', -1), ':', '#L'))\n    ELSE 'https://github.com/grafana/dataviz/tree/$branch/plugins/packages/@plugins/grafana-echarts/src'\n  END AS url\nFROM A\nWHERE value > 0"
         }
       ]
     }
