@@ -189,6 +189,18 @@ function steps(jobLines: string[]): string[][] {
 describe('release-please.yml publishes a release only after its files', () => {
 	const releaseJobs = jobs('.github/workflows/release-please.yml');
 
+	test('only draft recovery requests the release App token for draft lookup', () => {
+		const job = releaseJobs.find((job) => job.name === 'release-please');
+		assert.ok(job && job.lines.includes("    if: github.ref == 'refs/heads/main'"));
+		const all = steps(job.lines);
+		const token = all.find((step) => step.includes('        id: recovery-token'));
+		const lookup = all.find((step) => step.includes('        id: recovery'));
+		assert.ok(token && lookup);
+		assert.ok(token.includes("        if: inputs.recovery-tag != '' || inputs.recovery-sha != ''"));
+		assert.ok(token.includes('          permission_set: release-please'));
+		assert.ok(lookup.includes('          GH_TOKEN: ${{ steps.recovery-token.outputs.token }}'));
+	});
+
 	test('draft recovery skips independent npm release jobs', () => {
 		const discovery = releaseJobs.find((job) => job.name === 'npm-packages');
 		assert.ok(discovery?.lines.includes("    if: github.ref == 'refs/heads/main' && inputs.recovery-tag == '' && inputs.recovery-sha == ''"));

@@ -107,15 +107,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Draft releases require push access. Keep the job token read-only.
+      - name: Get release App token for draft lookup
+        id: recovery-token
+        if: inputs.recovery-tag != '' || inputs.recovery-sha != ''
+        uses: grafana/shared-workflows/actions/create-github-app-token@5bbb526b1728ca57fbe1750c4c27ab6ab06171c2 # create-github-app-token/v1.0.0
+        with:
+          github_app: grafana-plugins-platform-bot
+          permission_set: release-please
+
       - name: Resolve existing draft
         id: recovery
         if: inputs.recovery-tag != '' || inputs.recovery-sha != ''
         env:
           TAG: ${{ inputs.recovery-tag }}
           EXPECTED_SHA: ${{ inputs.recovery-sha }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.recovery-token.outputs.token }}
         run: |
-          bash .github/actions/discover-plugins/discover.sh plugins/packages/@plugins |
+          env -u GH_TOKEN bash .github/actions/discover-plugins/discover.sh plugins/packages/@plugins |
             node .github/scripts/recover-release.mjs
 
       - name: Discover build targets

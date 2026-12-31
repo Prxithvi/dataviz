@@ -25,6 +25,9 @@ function writeMatrix(releases) {
   }
 }
 
+// Only the release lookup needs the App token. Never pass it to scripts from the tag.
+const ghToken = process.env.GH_TOKEN;
+delete process.env.GH_TOKEN;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const { TAG: tag, EXPECTED_SHA: expected } = process.env;
 if (!/^[a-z0-9][a-z0-9-]*\/v\d+\.\d+\.\d+$/.test(tag ?? '')) throw new Error('Expected <plugin-id>/v<major>.<minor>.<patch>');
@@ -32,7 +35,7 @@ if (!/^[a-f0-9]{40}$/.test(expected ?? '')) throw new Error('Expected a full com
 const sha = git('rev-parse', `refs/tags/${tag}^{commit}`);
 if (sha !== expected) throw new Error('Tag does not match the expected SHA');
 git('merge-base', '--is-ancestor', sha, 'origin/main');
-const release = JSON.parse(execFileSync('gh', ['release', 'view', tag, '--json', 'tagName,isDraft,assets'], { encoding: 'utf8' }));
+const release = JSON.parse(execFileSync('gh', ['release', 'view', tag, '--json', 'tagName,isDraft,assets'], { encoding: 'utf8', env: { ...process.env, GH_TOKEN: ghToken } }));
 if (release.tagName !== tag) throw new Error('Release tag mismatch');
 if (!release.isDraft) {
   if (!release.assets.length) throw new Error('Published release has no assets; release a new version');

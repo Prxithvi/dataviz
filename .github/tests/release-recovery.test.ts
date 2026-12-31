@@ -14,7 +14,7 @@ for (const scenario of ['draft', 'published', 'empty', 'wrong-sha', 'untrusted',
 		const entry = { id, dir: 'old-package', pkg: '@plugins/grafana-echarts', script: 'old-build' };
 		const historical = renderer ? { targets: [], artifacts: [entry] } : { targets: [entry], artifacts: [] };
 		writeJson(join(root, 'release-please-config.panel.json'), { packages: { pkg: { component: id } } });
-		writeText(join(root, '.github/actions/discover-plugins/discover.sh'), `#!/bin/sh\nprintf '%s' '${JSON.stringify(historical)}'\n`);
+		writeText(join(root, '.github/actions/discover-plugins/discover.sh'), `#!/bin/sh\n[ -z "$GH_TOKEN" ] || exit 1\nprintf '%s' '${JSON.stringify(historical)}'\n`);
 		git(root, 'add', '.');
 		git(root, 'commit', '-m', 'initial');
 		const main = git(root, 'rev-parse', 'HEAD');
@@ -22,13 +22,13 @@ for (const scenario of ['draft', 'published', 'empty', 'wrong-sha', 'untrusted',
 		if (scenario === 'untrusted') { writeText(join(root, 'branch'), 'branch'); git(root, 'add', '.'); git(root, 'commit', '-m', 'unmerged'); }
 		const sha = git(root, 'rev-parse', 'HEAD');
 		git(root, 'tag', tag);
-		writeText(join(root, 'bin/gh'), '#!/bin/sh\nprintf \'%s\' "$RELEASE"\n', { executable: true });
+		writeText(join(root, 'bin/gh'), '#!/bin/sh\n[ "$GH_TOKEN" = "draft-token" ] || exit 1\nprintf \'%s\' "$RELEASE"\n', { executable: true });
 		if (scenario === 'disabled') writeJson(join(root, 'release-please-config.panel.json'), { packages: {} });
 		const output = join(root, 'output'); writeText(output, '');
 		const result = spawnSync('node', [join(REPO, '.github/scripts/recover-release.mjs')], {
 			cwd: root, encoding: 'utf8', input: JSON.stringify(renderer ? historical : { targets: [{ id: 'test-panel', dir: 'pkg', pkg: 'test', script: 'build' }], artifacts: [] }),
 			env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, TAG: tag, EXPECTED_SHA: scenario === 'wrong-sha' ? '0'.repeat(40) : sha,
-				GITHUB_OUTPUT: output, RELEASE: JSON.stringify({ tagName: tag, isDraft: scenario === 'draft' || scenario === 'disabled' || renderer, assets: scenario === 'empty' ? [] : [{}] }) },
+				GH_TOKEN: 'draft-token', GITHUB_OUTPUT: output, RELEASE: JSON.stringify({ tagName: tag, isDraft: scenario === 'draft' || scenario === 'disabled' || renderer, assets: scenario === 'empty' ? [] : [{}] }) },
 		});
 		if (scenario === 'draft' || scenario === 'published' || renderer) {
 			assert.equal(result.status, 0, result.stderr);
