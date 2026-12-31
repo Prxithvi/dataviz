@@ -1,6 +1,6 @@
 # Plugin releases
 
-**Status: implemented.** `release-please.yml` runs on pushes to `main`; it needs the
+**Catalog publishing awaits its first end-to-end run.** `release-please.yml` runs on pushes to `main`; it needs the
 prerequisites at the end of this file before its first real run. `grafana-relations-panel` and the Renderer
 (`grafana-echarts-renderer`, see [The Renderer](#the-renderer)) are configured so far.
 

@@ -82,3 +82,12 @@ test('an independent workspace plugin can use its own package as the publishing 
 	assert.notEqual(run([target, target]).status, 0);
 	assert.notEqual(run([{ ...target, publish: { ...target.publish, directory: '../other' } }]).status, 0);
 });
+
+test('dispatch can build a branch that predates the resolver', () => {
+	const workflow = readFileSync(join(REPO, '.github/workflows/plugin-publish.yml'), 'utf8');
+	const [prepare, publish] = workflow.split('\n  publish:');
+	assert.ok(prepare.includes('ref: ${{ github.sha }}'));
+	assert.ok(prepare.includes('select-publish-target.mjs'));
+	assert.ok(!prepare.includes('inputs.branch'));
+	assert.ok(publish.includes('branch: ${{ inputs.branch }}'));
+});

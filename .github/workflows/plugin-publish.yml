@@ -53,8 +53,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Read catalog policy from main even when building a branch.
-          ref: main
+          # Use the workflow revision even when the build branch predates the resolver.
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Resolve plugin
         id: plugin
