@@ -36,7 +36,9 @@ for (const target of targets) {
   }
   if (pkg.packageManager !== workspace.packageManager) fail(`${target.id}: packageManager differs from workspace`);
   if (!existsSync(`${directory}/.nvmrc`) || readFileSync(`${directory}/.nvmrc`, 'utf8').trim() !== nodeVersion) fail(`${target.id}: .nvmrc differs from workspace`);
-  // Discovery has already checked each source manifest and distribution identity.
+  // Upstream CD reads catalog docs from the adapter, which can differ from the source directory.
+  const manifest = `${directory}/src/plugin.json`;
+  if (readJson(manifest).id !== target.id) fail(`${target.id}: manifest ID mismatch in ${manifest}`);
   result.push({ ...target, publish: { ...policy, directory } });
 }
 // In the release job only components in the configured release runs can trigger publishing.

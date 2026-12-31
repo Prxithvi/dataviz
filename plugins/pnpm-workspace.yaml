@@ -4,10 +4,9 @@ packages:
   - "packages/@grafana/*"
   - "packages/@plugins/*"
   - "packages/@tooling/*"
-  # Standalone publishing directories: cd.yml runs pnpm install there, and pnpm
+  # The relations publish directory: cd.yml runs pnpm install there, and pnpm
   # installs the workspace only from a workspace package. See DEVELOPING.md.
   - "packages/@plugins/grafana-echarts/src/modules/relations"
-  - "packages/@plugins/grafana-echarts/src/modules/part-to-whole"
 allowBuilds:
   '@parcel/watcher': true
   '@swc/core': true
