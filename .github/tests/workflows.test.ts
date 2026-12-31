@@ -190,10 +190,10 @@ describe('release-please.yml publishes a release only after its files', () => {
 	const releaseJobs = jobs('.github/workflows/release-please.yml');
 
 	test('draft recovery skips independent npm release jobs', () => {
-		for (const job of releaseJobs) {
-			if (job.name === 'release-please' || !job.lines.some(line => line.includes('uses: $/.github/actions/release-please'))) continue;
-			assert.ok(job.lines.some(line => line.startsWith('    if:') && line.includes("inputs.recovery-tag == '' && inputs.recovery-sha == ''")), job.name);
-		}
+		const discovery = releaseJobs.find((job) => job.name === 'npm-packages');
+		assert.ok(discovery?.lines.includes("    if: github.ref == 'refs/heads/main' && inputs.recovery-tag == '' && inputs.recovery-sha == ''"));
+		const publish = releaseJobs.find((job) => job.name === 'npm');
+		assert.ok(publish?.lines.includes('    needs: npm-packages'));
 	});
 
 	test('renderer publication runs after successful attachment even when the plugin build was skipped', () => {

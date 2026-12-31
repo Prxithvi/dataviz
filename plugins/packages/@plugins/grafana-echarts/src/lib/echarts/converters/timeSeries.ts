@@ -1,6 +1,8 @@
 import { type Field, getFieldDisplayName } from '@grafana/data';
 import { BarAlignment, StackingMode } from '@grafana/schema';
 import { type CartesianSingleValueSeriesType, type HeatmapSeriesType, type SeriesType } from 'editor/types';
+import { toSymlog } from 'lib/echarts/axes/symlog';
+import { getSymlogThresholds } from 'lib/echarts/axes/yAxes';
 import { isNumberXScatter } from 'lib/echarts/charts/narrowing';
 import {
   type CartesianContextWithOverlay,
@@ -206,12 +208,36 @@ export function timeSeriesHoverPoints(ctx: CartesianContextWithOverlay): SeriesP
 
 export function timeSeriesSyncedSeries(ctx: CartesianContextWithOverlay): SyncedSeries[] {
   const { refs, sources } = getTimeSeriesSources(ctx);
-  return refs.map(({ frame, field }, i) => ({
-    name: ctx.seriesNames?.get(field) ?? getFieldDisplayName(field, frame, ctx.frames),
-    color: sources[i].color,
-    x: sources[i].xs,
-    values: sources[i].values,
-  }));
+  // The times where a series of each stack has a value.
+  const stackTimes = new Map<string, Set<number>>();
+  for (const { stackId, xs, values } of sources) {
+    if (stackId !== undefined) {
+      const times = stackTimes.get(stackId) ?? new Set();
+      values.forEach((value, point) => value != null && times.add(xs[point]));
+      stackTimes.set(stackId, times);
+    }
+  }
+  return refs.map(({ frame, field, timeField }, i) => {
+    const { color, xs, rows, isBar, stackId } = sources[i];
+    // A frame can have its newest row first. Core sorts it by time (`maybeSortFrame`).
+    const dataIndexes = Array.from(xs.keys()).sort((a, b) => xs[a] - xs[b]);
+    const x = dataIndexes.map((index) => xs[index]);
+    // The drawn values have `null` for an `undefined` cell, and `seriesAtTime` needs the difference.
+    const values = dataIndexes.map(
+      (index): number | null | undefined => sources[i].values[index] ?? field.values[rows[index]]
+    );
+    const times = stackId === undefined ? undefined : stackTimes.get(stackId);
+    return {
+      name: ctx.seriesNames?.get(field) ?? getFieldDisplayName(field, frame, ctx.frames),
+      color,
+      x,
+      dataIndexes,
+      frameTimes: timeField.values,
+      values,
+      stackedValues: times && values.map((value, point) => value ?? (times.has(x[point]) ? 0 : value)),
+      nulls: isBar ? 'retain' : resolveFieldSpanNulls(field) === true ? 'remove' : 'expand',
+    };
+  });
 }
 
 export function timeSeriesSpans({ frames, seriesType }: Pick<ChartContext, 'frames' | 'seriesType'>): TimeSpan[] {
@@ -247,6 +273,12 @@ function getTimeSeriesSources(ctx: CartesianContextWithOverlay) {
   // Cartesian fields share the value, label and bar rules of the category
   // converter; a heatmap-overlay field has no source.
   const drawn = getDrawnSeries(refs, stackAll);
+  // The points are at the symlog positions of their X values when the number x axis is a symlog axis. The X field
+  // of the first series has the settings of the axis (`buildNumberXAxis`).
+  const [xSymlog] =
+    refs.length > 0 && !framesHaveTimeField(frames)
+      ? getSymlogThresholds([refs[0].timeField], StackingMode.None)
+      : [undefined];
   const sources = refs.map(({ frame, field, timeField, type }, i) => {
     const isBar = type === 'bar';
     // The frame rows that the series draws, and the drawn values (see `getDrawnSeries`). The field
@@ -261,7 +293,10 @@ function getTimeSeriesSources(ctx: CartesianContextWithOverlay) {
       rows,
       // No time field: the frames are those of a scatter on a number x axis (see `isNumberXScatter`).
       color: getCartesianSeriesColor(field, frames, theme, !framesHaveTimeField(frames)),
-      xs: rows.map((row) => timeField.values[row]),
+      xs: rows.map((row) => {
+        const x = timeField.values[row];
+        return xSymlog == null || x == null ? x : toSymlog(x, xSymlog);
+      }),
       isBar,
       stacked,
       ...(stacked ? { stackId: getFieldStackId(field, isBar) } : {}),
