@@ -399,7 +399,7 @@ the name in the catalog, which comes from `plugin.json`.
 upstream CD, not the source directory used by the local build and validator.
 `automatic` opts release tags into catalog publishing. `provisioned` allows main
 and release-tag rollout; branch builds remain catalog-only. Each new plugin must
-choose these policies explicitly. Pie supports manual publishing only.
+choose these policies explicitly.
 
 The publish workflows do not read these fields yet.
 [#628](https://github.com/grafana/dataviz/pull/628) adds this. Until then,

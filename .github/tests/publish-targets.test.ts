@@ -21,7 +21,7 @@ test('real publishing adapters are ready and retain explicit rollout policy', ()
 	assert.equal(result.status, 0, result.stderr);
 	assert.deepEqual(JSON.parse(result.stdout).map((t: { id: string; publish: { automatic: boolean } }) => [t.id, t.publish.automatic]), publishingTargets.map((target) => [target.id, target.publish.automatic]));
 });
-for (const missing of ['lint', 'typecheck', 'test:ci', 'build', 'packageManager', '.nvmrc']) {
+for (const missing of ['lint', 'typecheck', 'test:ci', 'build', 'packageManager', '.nvmrc', 'src/plugin.json', 'manifest ID']) {
 	test(`rejects adapter missing ${missing}`, (t) => {
 		const root = tempDir(t);
 		writeJson(join(root, 'plugins/package.json'), { packageManager: 'pnpm@11.29.0' });
@@ -30,6 +30,7 @@ for (const missing of ['lint', 'typecheck', 'test:ci', 'build', 'packageManager'
 		delete scripts[missing];
 		writeJson(join(root, 'pkg/package.json'), { scripts, ...(missing === 'packageManager' ? {} : { packageManager: 'pnpm@11.29.0' }) });
 		if (missing !== '.nvmrc') writeText(join(root, 'pkg/.nvmrc'), '24');
+		if (missing !== 'src/plugin.json') writeJson(join(root, 'pkg/src/plugin.json'), { id: missing === 'manifest ID' ? 'wrong-panel' : 'test-panel' });
 		const input = JSON.stringify([{ id: 'test-panel', dir: 'pkg', publish: { name: 'Test', directory: '.', environments: ['dev'], automatic: false, provisioned: false } }]);
 		const result = spawnSync('node', [script], { cwd: root, input, encoding: 'utf8' });
 		assert.notEqual(result.status, 0);
