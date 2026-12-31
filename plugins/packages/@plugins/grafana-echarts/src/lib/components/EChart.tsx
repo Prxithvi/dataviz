@@ -2,11 +2,14 @@ import { type AbsoluteTimeRange, type FieldConfigSource } from '@grafana/data';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { usePanelContext } from '@grafana/ui';
 import { timeAtPixel, timeAtSingleAxisPixel } from 'lib/echarts/annotationGestures';
-import { isMultiValueSeriesType } from 'lib/echarts/charts/narrowing';
+import { isMultiValueSeriesType, isNumberXScatter } from 'lib/echarts/charts/narrowing';
 import { type ChartContext, type ChartModule } from 'lib/echarts/charts/types';
+import { framesHaveTimeField } from 'lib/echarts/converters/frames';
 import { type EChartsType, init } from 'lib/echarts/echarts';
+import { type PickedHeatmapRange } from 'lib/echarts/options/heatmapRange';
 import {
   buildPanelPointerTooltip,
+  buildPanelResizeOption,
   buildPanelSyncedTooltip,
   hasTimeAxis,
   hasTimeBrush,
@@ -35,6 +38,7 @@ import { type PlacedAnnotationDraft, useAnnotationGestures } from './hooks/useAn
 import { useTreemapDrillDown } from './hooks/useTreemapDrillDown';
 import { useFlameGraphZoom } from './hooks/useFlameGraphZoom';
 import { useBrushTimeZoom } from './hooks/useBrushTimeZoom';
+import { useXYZoom } from './hooks/useXYZoom';
 import { useTimeAxisPan } from './hooks/useTimeAxisPan';
 import { useDoubleClickZoomOut } from './hooks/useDoubleClickZoomOut';
 import { useTouchGestures } from './hooks/useTouchGestures';
@@ -52,6 +56,7 @@ import { useGutterSync } from './hooks/useGutterSync';
 import { useSeriesHover } from './hooks/useSeriesHover';
 import { useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useRelationsPersistence } from './hooks/useRelationsPersistence';
+import { GeoRouteCrosshair } from './GeoRouteCrosshair';
 import { ResetZoomButton } from './ResetZoomButton';
 import { EChartsTooltip } from './tooltip/EChartsTooltip';
 import { useEChartsTooltip } from './tooltip/useEChartsTooltip';
@@ -85,6 +90,8 @@ interface Props {
   instanceRef?: RefObject<EChartsType | null>;
   /** Keeps an interacted Relations view while empty states replace this chart. */
   relationsViewRef: RefObject<InteractedRelationsView | undefined>;
+  /** Keeps the picked range of the heatmap color scale while empty states replace this chart. */
+  heatmapRangeRef: RefObject<PickedHeatmapRange | undefined>;
 }
 
 /**
@@ -117,6 +124,7 @@ export const EChart: React.FC<Props> = ({
   panelWidth,
   instanceRef,
   relationsViewRef,
+  heatmapRangeRef,
 }) => {
   const panelDOMRef = useRef<HTMLDivElement>(null);
   const isPreview = chartContext.options.isPreview === true;
@@ -134,6 +142,11 @@ export const EChart: React.FC<Props> = ({
       chartModule.getSettledResizeOption?.(chartContext, { plotWidth, plotHeight }),
     [chartContext, chartModule]
   );
+  const resizeOption = useMemo(() => buildPanelResizeOption(chartContext), [chartContext]);
+  const getResizeOption = useCallback(
+    (plotWidth: number, plotHeight: number) => resizeOption?.({ isGrafanaLegend, plotWidth, plotHeight }),
+    [isGrafanaLegend, resizeOption]
+  );
   const rebuildOnResize = useMemo(
     () =>
       typeof chartModule.rebuildOnResize === 'function'
@@ -141,6 +154,7 @@ export const EChart: React.FC<Props> = ({
         : chartModule.rebuildOnResize === true,
     [chartContext, chartModule]
   );
+  const measureGrid = useMemo(() => chartModule.measureGridWidth?.(chartContext) ?? false, [chartContext, chartModule]);
   const updateAxesOnResize = useMemo(
     () =>
       typeof chartModule.updateAxesOnResize === 'function'
@@ -185,6 +199,7 @@ export const EChart: React.FC<Props> = ({
     state: tooltipState,
     dismiss: dismissTooltip,
     hold: holdTooltip,
+    openOneClickLink,
     getPointerOffset,
     pinAt: pinTooltipAt,
     showSynced,
@@ -296,17 +311,23 @@ export const EChart: React.FC<Props> = ({
   );
   const canAnnotate = timeAxis && canAddAnnotations?.() === true;
   const selection = useMemo(() => chartModule.getBrushSelection?.(chartContext), [chartContext, chartModule]);
+  // A drag on a chart with a number x axis zooms its axes, and not the time range.
+  const numberX = useMemo(
+    () => isNumberXScatter(chartContext.seriesType, framesHaveTimeField(chartContext.frames)),
+    [chartContext]
+  );
+  const zoom = useXYZoom(!isPreview && numberX && pan !== null ? chart : null, chartContext, yAxesRef);
   useChartOption(chart, chartContext, {
     // With no pan (a busy host), the brush stays for the ctrl/cmd drag of an annotation.
     brushEnabled: pan !== null || canAnnotate,
-    brushType: selection?.brushType,
+    brushType: numberX ? 'rect' : selection?.brushType,
+    zoom,
     isGrafanaLegend,
     plotWidth,
     plotHeight,
     plotTop,
     rebuildOnResize: rebuildOnResize || viewport !== undefined,
-    // Not for a chart with only a viewport (the flame graph): it does not read the grid width.
-    measureGrid: rebuildOnResize,
+    measureGrid,
     // A preview keeps its size (see `useChartResize` below).
     updateAxesOnResize: updateAxesOnResize && !isPreview,
     viewRoot,
@@ -314,6 +335,7 @@ export const EChart: React.FC<Props> = ({
     tooltipPointerTime: getTooltipPointerTime,
     reportTooltipTrigger,
     relationsViewRef,
+    heatmapRangeRef,
     treemapRoot,
     replacedStateRef,
     yAxesRef,
@@ -323,6 +345,7 @@ export const EChart: React.FC<Props> = ({
     enabled: !isPreview,
     strategy: resizeStrategy,
     getSettledOption: getSettledResizeOption,
+    getResizeOption,
   });
   const syncedTooltip = useMemo(
     () => (isTimeChart ? buildPanelSyncedTooltip(chartContext) : undefined),
@@ -342,6 +365,11 @@ export const EChart: React.FC<Props> = ({
     width: plotWidth,
     height: plotHeight,
   });
+  // The rows of the geo route layers, for the crosshair of the dashboard hover time. Other families supply none.
+  const routeTracks = useMemo(
+    () => (isPreview ? [] : (chartModule.getRouteTracks?.(chartContext) ?? [])),
+    [chartModule, chartContext, isPreview]
+  );
   // Only a cartesian chart publishes the hovered series. Relations and multivariate only react (`useLegendHighlight`).
   useSeriesHover(!isPreview && chartContext.family === 'cartesian' ? chart : null, panelDOMRef, {
     chartModule,
@@ -403,7 +431,7 @@ export const EChart: React.FC<Props> = ({
 
   // With no pan, the brush is only for an annotation drag: the handler clears the selection and does not zoom.
   useBrushTimeZoom(
-    isPreview || (pan === null && !canAnnotate) ? null : chart,
+    isPreview || numberX || (pan === null && !canAnnotate) ? null : chart,
     pan === null ? ignoreTimeRange : onChangeTimeRange,
     annotationGestureRef,
     selection,
@@ -417,6 +445,7 @@ export const EChart: React.FC<Props> = ({
   // Multi-lane markers push the time labels down by a lane for each annotation frame, so the band that counts as
   // the labels has to grow with them, or a drag of the labels does not pan (issue #1081).
   const xAxisLabelBand = X_AXIS_LABEL_BAND + getAnnotationLaneOffset(chartContext);
+  const tickTimes = useMemo(() => chartModule.getXTickTimes?.(chartContext), [chartModule, chartContext]);
   useTimeAxisPan(
     timeAxis && pan !== null ? chart : null,
     axisRange,
@@ -424,7 +453,8 @@ export const EChart: React.FC<Props> = ({
     chartContext.timeZone,
     plotWidth,
     pan ?? undefined,
-    xAxisLabelBand
+    xAxisLabelBand,
+    tickTimes
   );
   // Pan of a y axis with a drag of its labels (issue #559). The pan does not change the time range.
   useValueAxisPan(valuePanChart, yAxesRef, dismissTooltip);
@@ -445,15 +475,23 @@ export const EChart: React.FC<Props> = ({
   // The pin navigation and the y range select are for a cartesian chart with one value for each point.
   const touchNav = cartesian && !isMultiValueSeriesType(chartContext.seriesType);
   const touchTooltip = useMemo(
-    () => ({ state: tooltipState, pinAt: pinTooltipAt, dismiss: dismissTooltip }),
-    [tooltipState, pinTooltipAt, dismissTooltip]
+    () => ({ state: tooltipState, pinAt: pinTooltipAt, dismiss: dismissTooltip, openOneClickLink }),
+    [tooltipState, pinTooltipAt, dismissTooltip, openOneClickLink]
   );
   const touchTime = useMemo(
     () =>
       timeAxis && pan !== null
-        ? { range: axisRange, onChangeTimeRange, timeZone: chartContext.timeZone, plotWidth, zoomOut, host: pan }
+        ? {
+            range: axisRange,
+            onChangeTimeRange,
+            timeZone: chartContext.timeZone,
+            plotWidth,
+            tickTimes,
+            zoomOut,
+            host: pan,
+          }
         : null,
-    [timeAxis, pan, axisRange, onChangeTimeRange, chartContext.timeZone, plotWidth, zoomOut]
+    [timeAxis, pan, axisRange, onChangeTimeRange, chartContext.timeZone, plotWidth, tickTimes, zoomOut]
   );
   // The points of the touch navigation, made on the first touch after the data changes.
   const getTouchPoints = useMemo(() => {
@@ -517,7 +555,8 @@ export const EChart: React.FC<Props> = ({
             marginTop: startsAtBottom ? plotRest : plotTop,
             marginBottom: startsAtBottom ? plotTop : plotRest,
             touchAction: touch ? (tooltipState.pinned && touchNav ? 'none' : 'pan-y') : undefined,
-            letterSpacing: viewport && 'normal',
+            // A gauge must draw with the same letter spacing as the canvas that measures its names.
+            letterSpacing: viewport || chartContext.family === 'gauge' ? 'normal' : undefined,
           }}
           role={accessibleText === undefined ? undefined : 'img'}
           aria-label={accessibleText}
@@ -542,6 +581,7 @@ export const EChart: React.FC<Props> = ({
           )}
         </>
       )}
+      <GeoRouteCrosshair tracks={routeTracks} chart={chart} />
       {!isPreview && (
         <EChartsTooltip
           state={tooltipState}
